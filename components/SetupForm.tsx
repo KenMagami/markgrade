@@ -40,7 +40,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
   setSessionTitle,
   resetSession,
 }) => {
-  const [qCount, setQCount] = useState(questions.length || 10);
+  const [qCount, setQCount] = useState<number | "">(questions.length || 10);
   const [dragMode, setDragMode] = useState<DragMode>("none");
   const [activeValue, setActiveValue] = useState<number | null>(null);
   const [activeComp, setActiveComp] = useState<CompetencyType | null>(null);
@@ -67,7 +67,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
   const COURSES_LIST = [
     "特選",
     "進学",
-    "文型",
+    "文系",
     "理系",
     "特進",
     "普通科",
@@ -438,10 +438,10 @@ export const SetupForm: React.FC<SetupFormProps> = ({
 
   useEffect(() => {
     if (lap === 2 && questions.length === 0) {
-      const initQ = Array.from({ length: qCount }, (_, i) => ({
+      const initQ = Array.from({ length: Number(qCount) || 10 }, (_, i) => ({
         number: i + 1,
         correctAnswer: "",
-        point: 5,
+        point: 1,
         group: "",
         competency: "none" as CompetencyType,
       }));
@@ -455,7 +455,11 @@ export const SetupForm: React.FC<SetupFormProps> = ({
       const next = prev.map((q) => {
         const matchingSlot = [...rangeSlots]
           .reverse()
-          .find((s) => q.number >= s.start && q.number <= s.end);
+          .find((s) => {
+            const startVal = Number(s.start) || 0;
+            const endVal = Number(s.end) || 0;
+            return q.number >= startVal && q.number <= endVal;
+          });
         if (matchingSlot && q.group !== matchingSlot.group) {
           return { ...q, group: matchingSlot.group };
         }
@@ -508,7 +512,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
           existing || {
             number: i + 1,
             correctAnswer: "",
-            point: 5,
+            point: 1,
             group: "",
             competency: "none" as CompetencyType,
           }
@@ -685,7 +689,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                         onClick={() => {
                           setIsCustomYear(false);
                           updateSessionTitleParts(
-                            YEARS_LIST[0],
+                            "",
                             grade,
                             course,
                             term,
@@ -752,7 +756,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                           setIsCustomGrade(false);
                           updateSessionTitleParts(
                             academicYear,
-                            GRADES_LIST[0],
+                            "",
                             course,
                             term,
                             examType,
@@ -826,7 +830,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                           updateSessionTitleParts(
                             academicYear,
                             grade,
-                            COURSES_LIST[0],
+                            "",
                             term,
                             examType,
                             subject,
@@ -900,7 +904,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                             academicYear,
                             grade,
                             course,
-                            TERM_LIST[0],
+                            "",
                             examType,
                             subject,
                           );
@@ -974,7 +978,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                             grade,
                             course,
                             term,
-                            EXAM_TYPE_LIST[0],
+                            "",
                             subject,
                           );
                         }}
@@ -1048,7 +1052,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                             course,
                             term,
                             examType,
-                            FLAT_SUBJECTS[0],
+                            "",
                           );
                         }}
                         className="text-[10px] text-indigo-600 font-bold hover:underline flex items-center transition-colors mt-1"
@@ -1386,8 +1390,23 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                         type="number"
                         min="1"
                         max="200"
-                        value={qCount}
-                        onChange={(e) => updateQCount(parseInt(e.target.value) || 10)}
+                        value={qCount || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === "") {
+                            setQCount("" as any);
+                          } else {
+                            const parsed = parseInt(val);
+                            if (!isNaN(parsed)) {
+                              updateQCount(parsed);
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          if (qCount === "" || isNaN(Number(qCount)) || Number(qCount) < 1) {
+                            updateQCount(10);
+                          }
+                        }}
                         className="bg-white border border-slate-200 rounded-lg p-2 font-bold text-center outline-none text-sm w-20 focus:border-indigo-500 transition-colors"
                       />
                       <span className="text-slate-500 text-xs font-semibold">問</span>
@@ -1442,8 +1461,8 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                               ...rangeSlots,
                               {
                                 group: (rangeSlots.length + 1).toString(),
-                                start: rangeSlots.length > 0 ? rangeSlots[rangeSlots.length - 1].end + 1 : 1,
-                                end: rangeSlots.length > 0 ? Math.min(rangeSlots[rangeSlots.length - 1].end + 10, qCount) : Math.min(10, qCount),
+                                start: rangeSlots.length > 0 ? (Number(rangeSlots[rangeSlots.length - 1].end) || 0) + 1 : 1,
+                                end: rangeSlots.length > 0 ? Math.min((Number(rangeSlots[rangeSlots.length - 1].end) || 0) + 10, Number(qCount) || 10) : Math.min(10, Number(qCount) || 10),
                                 selected: true,
                               },
                             ])
@@ -1493,22 +1512,46 @@ export const SetupForm: React.FC<SetupFormProps> = ({
 
                             <input
                               type="number"
-                              value={slot.start}
+                              value={slot.start === 0 || (slot.start as any) === "" ? "" : slot.start}
                               onChange={(e) => {
+                                const val = e.target.value;
                                 const n = [...rangeSlots];
-                                n[idx].start = parseInt(e.target.value) || 1;
+                                if (val === "") {
+                                  n[idx].start = "" as any;
+                                } else {
+                                  n[idx].start = parseInt(val) || 1;
+                                }
+                                setRangeSlots(n);
+                              }}
+                              onBlur={() => {
+                                if ((slot.start as any) === "" || isNaN(Number(slot.start))) {
+                                  const n = [...rangeSlots];
+                                  n[idx].start = 1;
                                   setRangeSlots(n);
+                                }
                               }}
                               className="bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-xs w-8 text-slate-600 text-center outline-none"
                             />
                             <span className="text-slate-300 text-xs shrink-0">~</span>
                             <input
                               type="number"
-                              value={slot.end}
+                              value={slot.end === 0 || (slot.end as any) === "" ? "" : slot.end}
                               onChange={(e) => {
+                                const val = e.target.value;
                                 const n = [...rangeSlots];
-                                n[idx].end = parseInt(e.target.value) || 1;
+                                if (val === "") {
+                                  n[idx].end = "" as any;
+                                } else {
+                                  n[idx].end = parseInt(val) || 1;
+                                }
                                 setRangeSlots(n);
+                              }}
+                              onBlur={() => {
+                                if ((slot.end as any) === "" || isNaN(Number(slot.end))) {
+                                  const n = [...rangeSlots];
+                                  n[idx].end = 1;
+                                  setRangeSlots(n);
+                                }
                               }}
                               className="bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-xs w-8 text-slate-600 text-center outline-none"
                             />
@@ -1579,9 +1622,15 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                           type="number"
                           step="0.1"
                           placeholder="配点値"
-                          onChange={(e) =>
-                            setActiveValue(parseFloat(e.target.value) || null)
-                          }
+                          value={activeValue === null ? "" : activeValue}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === "") {
+                              setActiveValue(null);
+                            } else {
+                              setActiveValue(parseFloat(val));
+                            }
+                          }}
                           className="flex-1 bg-transparent text-slate-700 text-xs font-bold text-center outline-none"
                         />
                       </div>
@@ -1752,14 +1801,20 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                         <input
                           type="number"
                           step="0.1"
-                          value={q.point}
-                          onChange={(e) =>
-                            updateQ(
-                              q.number,
-                              "point",
-                              parseFloat(e.target.value) || 0,
-                            )
-                          }
+                          value={q.point === 0 || (q.point as any) === "" ? "" : q.point}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === "") {
+                              updateQ(q.number, "point", "" as any);
+                            } else {
+                              updateQ(q.number, "point", parseFloat(val) || 0);
+                            }
+                          }}
+                          onBlur={() => {
+                            if ((q.point as any) === "" || isNaN(Number(q.point))) {
+                              updateQ(q.number, "point", 0);
+                            }
+                          }}
                           className="bg-white w-8 py-0.5 rounded border border-slate-200 text-slate-700 text-center font-bold text-[10px]"
                           title="配点"
                         />
