@@ -279,10 +279,6 @@ const App: React.FC = () => {
   }, []);
 
   const startNewSession = () => {
-    if (students.length > 0 || questions.length > 0) {
-      if (!confirm("現在のクラス登録・採点基準等のデータをリセットして、新しい採点セッションを開始しますか？")) return;
-    }
-    
     const newId = `session_${Date.now()}`;
     const dateStr = new Date().toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' });
     const defaultTitle = `テスト集計 - ${dateStr}`;
