@@ -870,6 +870,43 @@ const App: React.FC = () => {
     } catch (e) { console.error("名称変更エラー", e); }
   }, [currentSessionId, user, isAllowed, getArchivesKey]);
 
+  const handleCopySession = useCallback((e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    try {
+      const archivesKey = getArchivesKey();
+      const savedArchives = localStorage.getItem(archivesKey);
+      if (!savedArchives) return;
+      let archiveList: ArchiveData[] = JSON.parse(savedArchives);
+      const index = archiveList.findIndex(a => a.id === id);
+      if (index > -1) {
+        const original = archiveList[index];
+        const newId = `session_${Date.now()}`;
+        const copyName = `${original.name} のコピー`;
+        
+        const copiedSession: ArchiveData = {
+          ...original,
+          id: newId,
+          name: copyName,
+          timestamp: new Date().toLocaleString(),
+          isArchived: false,
+        };
+        
+        archiveList = [copiedSession, ...archiveList];
+        localStorage.setItem(archivesKey, JSON.stringify(archiveList));
+        setArchives(archiveList);
+        
+        if (user && isAllowed) {
+          saveUserSession(user.uid, copiedSession).catch(err => {
+            console.error("Firestore copy session failure", err);
+          });
+        }
+      }
+    } catch (e) {
+      console.error("コピーエラー", e);
+    }
+  }, [user, isAllowed, getArchivesKey]);
+
+
   const toggleSelection = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
@@ -1434,7 +1471,7 @@ const App: React.FC = () => {
                             <button onClick={(e) => handleDeleteArchive(e, archive.id)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-rose-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150" title="完全に削除"><i className="fa-solid fa-trash text-xs"></i></button>
                           </div>
                           <div className="text-[10px] font-medium text-slate-400 mb-1.5">{archive.timestamp}</div>
-                          <h4 className="text-base font-bold text-slate-800 uppercase mb-5 truncate pr-16">{archive.name}</h4>
+                          <h4 className="text-base font-bold text-slate-800 uppercase mb-5 whitespace-normal break-words pr-16">{archive.name}</h4>
                           <div className="flex justify-between items-end border-t border-slate-50 pt-3.5">
                             <div>
                                <span className="text-lg font-bold text-amber-600 display-font">{archive.results.length || 0}</span>
@@ -1502,11 +1539,12 @@ const App: React.FC = () => {
                         <div key={archive.id} onClick={() => handleResumeSession(archive)} className="bg-white p-5 rounded-xl border border-slate-200 hover:border-indigo-400 transition-all cursor-pointer hover:-translate-y-0.5 shadow-xs hover:shadow-md group relative">
                           <div className="absolute top-4.5 right-4 flex space-x-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
                             <button onClick={(e) => handleRenameArchive(e, archive.id, archive.name)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150 cursor-pointer" title="名称変更"><i className="fa-solid fa-pen text-xs"></i></button>
+                             <button onClick={(e) => handleCopySession(e, archive.id)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-emerald-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150 cursor-pointer" title="コピー（複製）"><i className="fa-solid fa-copy text-xs"></i></button>
                              <button onClick={(e) => handleArchiveSession(e, archive.id)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-amber-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150 cursor-pointer" title="アーカイブに移す"><i className="fa-solid fa-box-archive text-xs"></i></button>
                             <button onClick={(e) => handleDeleteArchive(e, archive.id)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-rose-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150 cursor-pointer" title="削除"><i className="fa-solid fa-trash text-xs"></i></button>
                           </div>
                           <div className="text-[10px] font-medium text-slate-400 mb-1.5">{archive.timestamp}</div>
-                          <h4 className="text-base font-bold text-slate-800 uppercase mb-5 truncate pr-16 group-hover:text-indigo-600 transition-colors">{archive.name}</h4>
+                          <h4 className="text-base font-bold text-slate-800 uppercase mb-5 whitespace-normal break-words pr-16 group-hover:text-indigo-600 transition-colors">{archive.name}</h4>
                           <div className="flex justify-between items-end border-t border-slate-50 pt-3.5">
                             <div>
                                <span className="text-lg font-bold text-indigo-600 display-font">{archive.results.length || 0}</span>
