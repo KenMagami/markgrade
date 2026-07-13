@@ -7,6 +7,16 @@ interface ResultReportProps {
   onToggleMakeup?: (studentId: string) => void;
 }
 
+const StrikeText: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = "" }) => (
+  <span className={`relative inline-block ${className}`} style={{ textDecoration: 'none' }}>
+    {children}
+    <span 
+      className="absolute left-0 right-0 top-[50%] border-t-[1.5px] border-current pointer-events-none opacity-85" 
+      style={{ transform: 'translateY(-50%)' }}
+    />
+  </span>
+);
+
 // TableHeader functional component
 interface TableHeaderProps {
   pyHeader: string;
@@ -382,7 +392,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                    label: '総合得点', 
                    val: result.student.isMakeup ? (
                      <span>
-                       <span className="line-through text-slate-400 mr-1">{result.score}</span>
+                       <StrikeText className="text-slate-400 mr-1">{result.score}</StrikeText>
                        <span className="text-emerald-600 font-bold">→ {Math.round(result.score * 0.8)}</span>
                        <span className="text-slate-400 text-[10px] ml-1">/ {result.totalPoints}</span>
                      </span>
@@ -396,7 +406,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                    label: '正答率', 
                    val: result.student.isMakeup ? (
                      <span>
-                       <span className="line-through text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</span>
+                       <StrikeText className="text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</StrikeText>
                        <span className="text-indigo-600 font-bold">→ {((Math.round(result.score * 0.8) / result.totalPoints) * 100).toFixed(1)}%</span>
                      </span>
                    ) : (
@@ -433,7 +443,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                            <span className={`display-font text-sm font-bold ${competencyColors[key]}`}>
                               {result.student.isMakeup ? (
                                 <span>
-                                  <span className="line-through text-slate-400 mr-1">{originalCompPercent.toFixed(0)}%</span>
+                                  <StrikeText className="text-slate-400 mr-1">{originalCompPercent.toFixed(0)}%</StrikeText>
                                   <span>→ {makeupCompPercent.toFixed(0)}%</span>
                                 </span>
                               ) : `${originalCompPercent.toFixed(0)}%`}
@@ -441,7 +451,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                            <span className="text-[9px] font-semibold text-slate-400" style={{ color: '#94a3b8' }}>
                               {result.student.isMakeup ? (
                                 <span>
-                                  <span className="line-through text-slate-350 mr-1">{comp.score}</span>
+                                  <StrikeText className="text-slate-350 mr-1">{comp.score}</StrikeText>
                                   <span className="font-bold">→ {makeupCompScore}</span>
                                   <span> / {comp.total} 点</span>
                                 </span>
@@ -724,7 +734,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                label: '総合得点', 
                val: result.student.isMakeup ? (
                  <span>
-                   <span className="line-through text-slate-400 mr-1">{result.score}</span>
+                   <StrikeText className="text-slate-400 mr-1">{result.score}</StrikeText>
                    <span className="text-emerald-600 font-bold">→ {Math.round(result.score * 0.8)}</span>
                    <span className="text-slate-400 text-[10px] ml-1">/ {result.totalPoints}</span>
                  </span>
@@ -738,7 +748,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                label: '正答率', 
                val: result.student.isMakeup ? (
                  <span>
-                   <span className="line-through text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</span>
+                   <StrikeText className="text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</StrikeText>
                    <span className="text-indigo-600 font-bold">→ {((Math.round(result.score * 0.8) / result.totalPoints) * 100).toFixed(1)}%</span>
                  </span>
                ) : (
@@ -775,7 +785,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                        <span className={`display-font text-base font-bold ${competencyColors[key]}`}>
                           {result.student.isMakeup ? (
                             <span>
-                              <span className="line-through text-slate-400 mr-1">{originalCompPercent.toFixed(0)}%</span>
+                              <StrikeText className="text-slate-400 mr-1">{originalCompPercent.toFixed(0)}%</StrikeText>
                               <span>→ {makeupCompPercent.toFixed(0)}%</span>
                             </span>
                           ) : `${originalCompPercent.toFixed(0)}%`}
@@ -783,7 +793,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                        <span className="text-[9px] font-semibold text-slate-400" style={{ color: '#94a3b8' }}>
                           {result.student.isMakeup ? (
                             <span>
-                              <span className="line-through text-slate-350 mr-1">{comp.score}</span>
+                              <StrikeText className="text-slate-350 mr-1">{comp.score}</StrikeText>
                               <span className="font-bold">→ {makeupCompScore}</span>
                               <span> / {comp.total} 点</span>
                             </span>
