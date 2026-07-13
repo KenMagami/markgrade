@@ -5,6 +5,7 @@ export interface Student {
   class: string;
   number?: string;
   furigana?: string;
+  isMakeup?: boolean;
 }
 
 export type CompetencyType = 'none' | 'knowledge' | 'thinking' | 'attitude';

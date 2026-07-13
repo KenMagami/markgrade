@@ -50,7 +50,7 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
   // Statistics calculation
   const stats = useMemo(() => {
     if (filteredResults.length === 0) return { avg: 0, max: 0, min: 0, total: 0 };
-    const scores = filteredResults.map(r => r.score);
+    const scores = filteredResults.map(r => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score);
     const sum = scores.reduce((a, b) => a + b, 0);
     return {
       avg: sum / filteredResults.length,
@@ -65,13 +65,14 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
     const classMap: Record<string, { total: number; count: number; max: number; min: number }> = {};
     results.forEach(r => {
       const cls = r.student.class || '未設定';
+      const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
       if (!classMap[cls]) {
-        classMap[cls] = { total: 0, count: 0, max: r.score, min: r.score };
+        classMap[cls] = { total: 0, count: 0, max: effectiveScore, min: effectiveScore };
       }
-      classMap[cls].total += r.score;
+      classMap[cls].total += effectiveScore;
       classMap[cls].count += 1;
-      classMap[cls].max = Math.max(classMap[cls].max, r.score);
-      classMap[cls].min = Math.min(classMap[cls].min, r.score);
+      classMap[cls].max = Math.max(classMap[cls].max, effectiveScore);
+      classMap[cls].min = Math.min(classMap[cls].min, effectiveScore);
     });
     return Object.entries(classMap).map(([name, val]) => ({
       name,
@@ -95,7 +96,9 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
     };
 
     filteredResults.forEach(r => {
-      const accuracy = r.accuracy;
+      const accuracy = r.student.isMakeup 
+        ? (r.totalPoints > 0 ? (Math.round(r.score * 0.8) / r.totalPoints) * 100 : 0)
+        : r.accuracy;
       let gradeKey = 'KEEP TRYING';
       if (accuracy === 100) gradeKey = 'PERFECT';
       else if (accuracy >= 90) gradeKey = 'EXCELLENT';
@@ -240,7 +243,10 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
               </thead>
               <tbody>
                 {filteredResults.map((r, i) => {
-                  const evalInfo = getScoreEvaluation(r.accuracy);
+                  const effectiveAccuracy = r.student.isMakeup 
+                    ? (r.totalPoints > 0 ? (Math.round(r.score * 0.8) / r.totalPoints) * 100 : 0)
+                    : r.accuracy;
+                  const evalInfo = getScoreEvaluation(effectiveAccuracy);
                   const rank = rankMap.get(r.student.id) || (i + 1);
                   return (
                     <tr key={r.student.id} className="border-b border-slate-100 hover:bg-slate-50/40">
@@ -248,7 +254,20 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                       <td className="py-2 px-3 text-slate-600 font-semibold">{r.student.class || "-"}</td>
                       <td className="py-2 px-3 font-mono text-slate-500">{getFormattedStudentNumber(r.student)}</td>
                       <td className="py-2 px-3 font-bold text-slate-800">{r.student.name}</td>
-                      <td className="py-2 px-3 text-right font-bold text-slate-900 display-font">{r.score}点 <span className="text-[10px] text-slate-400 font-normal">({r.accuracy.toFixed(0)}%)</span></td>
+                      <td className="py-2 px-3 text-right font-bold text-slate-900 display-font">
+                        {r.student.isMakeup ? (
+                          <span>
+                            <span className="line-through text-slate-400 mr-1">{r.score}</span>
+                            <span className="text-emerald-600 font-black">→ {Math.round(r.score * 0.8)}</span>点
+                            <span className="text-[10px] text-slate-400 font-normal ml-1">
+                              (<span className="line-through text-slate-400 mr-0.5">{r.accuracy.toFixed(0)}%</span>
+                              <span className="text-emerald-600 font-semibold">→ {effectiveAccuracy.toFixed(0)}%</span>)
+                            </span>
+                          </span>
+                        ) : (
+                          <span>{r.score}点 <span className="text-[10px] text-slate-400 font-normal">({r.accuracy.toFixed(0)}%)</span></span>
+                        )}
+                      </td>
                       <td className="py-2 px-3 text-center">
                         <span className={`text-[10px] font-black tracking-wider px-2 py-0.5 rounded-md border text-xs ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
                           {evalInfo.badgeText}
@@ -410,7 +429,10 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                   </thead>
                   <tbody>
                     {pageResults.map((r) => {
-                      const evalInfo = getScoreEvaluation(r.accuracy);
+                      const effectiveAccuracy = r.student.isMakeup 
+                        ? (r.totalPoints > 0 ? (Math.round(r.score * 0.8) / r.totalPoints) * 100 : 0)
+                        : r.accuracy;
+                      const evalInfo = getScoreEvaluation(effectiveAccuracy);
                       const rank = rankMap.get(r.student.id) || (filteredResults.indexOf(r) + 1);
                       return (
                         <tr key={r.student.id} className="border-b border-slate-100 hover:bg-slate-50/10">
@@ -418,7 +440,20 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                           <td className="py-[1px] px-2.5 font-bold text-slate-500" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{r.student.class || "-"}</td>
                           <td className="py-[1px] px-2.5 font-mono text-slate-450 font-medium" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{getFormattedStudentNumber(r.student)}</td>
                           <td className="py-[1px] px-2.5 font-bold text-slate-800" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{r.student.name}</td>
-                          <td className="py-[1px] px-2.5 text-right font-bold text-slate-900 display-font" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{r.score} 点 <span className="text-[9px] text-slate-400 font-normal">({r.accuracy.toFixed(0)}%)</span></td>
+                          <td className="py-[1px] px-2.5 text-right font-bold text-slate-900 display-font" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>
+                            {r.student.isMakeup ? (
+                              <span>
+                                <span className="line-through text-slate-400 mr-1">{r.score}</span>
+                                <span className="text-emerald-600 font-black">→ {Math.round(r.score * 0.8)}</span>点
+                                <span className="text-[9px] text-slate-400 font-normal ml-1">
+                                  (<span className="line-through text-slate-400 mr-0.5">{r.accuracy.toFixed(0)}%</span>
+                                  <span className="text-emerald-600 font-semibold">→ {effectiveAccuracy.toFixed(0)}%</span>)
+                                </span>
+                              </span>
+                            ) : (
+                              <span>{r.score} 点 <span className="text-[9px] text-slate-400 font-normal">({r.accuracy.toFixed(0)}%)</span></span>
+                            )}
+                          </td>
                           <td className="py-[1px] px-2.5 text-center" style={{ lineHeight: '1.2' }}>
                             <span className={`text-[8px] font-black tracking-wider px-2 py-0.2 rounded border ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex, lineHeight: '1.1', display: 'inline-block' }}>
                               {evalInfo.badgeText}

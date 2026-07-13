@@ -4,6 +4,7 @@ import { ScoringResult, COMPETENCY_LABELS, CompetencyType } from '../types';
 interface ResultReportProps {
   result: ScoringResult;
   sessionTitle?: string;
+  onToggleMakeup?: (studentId: string) => void;
 }
 
 // TableHeader functional component
@@ -151,7 +152,7 @@ export const getScoreEvaluation = (accuracy: number) => {
   }
 };
 
-export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle }) => {
+export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle, onToggleMakeup }) => {
   const competencyColors: Record<CompetencyType, string> = {
     none: 'text-slate-400',
     knowledge: 'text-indigo-600',
@@ -179,7 +180,10 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
 
   const details = result.details;
   const totalQs = details.length;
-  const evalInfo = getScoreEvaluation(result.accuracy);
+  const effectiveAccuracy = result.student.isMakeup 
+    ? (result.totalPoints > 0 ? (Math.round(result.score * 0.8) / result.totalPoints) * 100 : 0)
+    : result.accuracy;
+  const evalInfo = getScoreEvaluation(effectiveAccuracy);
 
   let colCount = 2;
   let pyTable = '6px';
@@ -320,11 +324,11 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                 <div className="flex-1 min-w-0">
                    <div 
                      className={`text-white font-black tracking-wider display-font break-words ${
-                       (sessionTitle || "ASSESSMENT REPORT").length > 50 ? 'text-[12px] leading-tight' : (sessionTitle || "ASSESSMENT REPORT").length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
+                       ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 50 ? 'text-[12px] leading-tight' : ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
                      }`} 
                      style={{ color: '#ffffff' }}
                    >
-                      {sessionTitle || "ASSESSMENT REPORT"}
+                      {sessionTitle || "ASSESSMENT REPORT"}{result.student.isMakeup ? "（追試）" : ""}
                    </div>
                 </div>
                 <div className="text-right shrink-0">
@@ -351,8 +355,21 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                       </h2>
                    </div>
                 </div>
-                <div className="text-indigo-400 font-extrabold text-[10.5px] tracking-widest uppercase shrink-0" style={{ color: '#818cf8' }}>
-                   表面 (1〜100問)
+                <div className="flex items-center gap-3 shrink-0">
+                   {onToggleMakeup && (
+                     <label className="no-print flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 rounded text-white text-[10px] font-bold cursor-pointer transition-colors">
+                       <input 
+                         type="checkbox" 
+                         checked={!!result.student.isMakeup} 
+                         onChange={() => onToggleMakeup(result.student.id)} 
+                         className="accent-indigo-500 w-3.5 h-3.5 cursor-pointer"
+                       />
+                       <span>追試験 (80%)</span>
+                     </label>
+                   )}
+                   <div className="text-indigo-400 font-extrabold text-[10.5px] tracking-widest uppercase" style={{ color: '#818cf8' }}>
+                      表面 (1〜100問)
+                   </div>
                 </div>
              </div>
           </div>
@@ -361,8 +378,33 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
             {/* Statistics Cards */}
             <div className="grid grid-cols-4 gap-3.5 mb-3.5" style={{ backgroundColor: '#ffffff' }}>
                {[
-                 { label: '総合得点', val: `${result.score} / ${result.totalPoints}`, sub: 'SCORE', color: 'text-slate-900' },
-                 { label: '正答率', val: `${result.accuracy.toFixed(1)}%`, sub: 'ACCURACY', color: 'text-indigo-600' },
+                 { 
+                   label: '総合得点', 
+                   val: result.student.isMakeup ? (
+                     <span>
+                       <span className="line-through text-slate-400 mr-1">{result.score}</span>
+                       <span className="text-emerald-600 font-bold">→ {Math.round(result.score * 0.8)}</span>
+                       <span className="text-slate-400 text-[10px] ml-1">/ {result.totalPoints}</span>
+                     </span>
+                   ) : (
+                     `${result.score} / ${result.totalPoints}`
+                   ), 
+                   sub: 'SCORE', 
+                   color: 'text-slate-900' 
+                 },
+                 { 
+                   label: '正答率', 
+                   val: result.student.isMakeup ? (
+                     <span>
+                       <span className="line-through text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</span>
+                       <span className="text-indigo-600 font-bold">→ {((Math.round(result.score * 0.8) / result.totalPoints) * 100).toFixed(1)}%</span>
+                     </span>
+                   ) : (
+                     `${result.accuracy.toFixed(1)}%`
+                   ), 
+                   sub: 'ACCURACY', 
+                   color: 'text-indigo-600' 
+                 },
                  { label: '正解問題数', val: `${result.details.filter(d => d.isCorrect).length}`, sub: `OF ${result.details.length} ITEMS`, color: 'text-slate-900' },
                  { label: '平均正答率', val: `${(result.details.reduce((acc, d) => acc + (d.overallAccuracy || 0), 0) / result.details.length).toFixed(1)}%`, sub: 'AVERAGE', color: 'text-slate-400' }
                ].map((stat, i) => (
@@ -371,7 +413,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                        <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight truncate shrink-0" style={{ color: '#475569' }}>{stat.label}</span>
                        <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider truncate" style={{ color: '#94a3b8' }}>{stat.sub}</span>
                     </div>
-                    <p className={`display-font font-black text-sm sm:text-base md:text-lg leading-snug ${stat.color}`}>{stat.val}</p>
+                    <div className={`display-font font-black text-sm sm:text-base md:text-lg leading-snug ${stat.color}`}>{stat.val}</div>
                  </div>
                ))}
             </div>
@@ -381,15 +423,33 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
               <div className="grid grid-cols-3 gap-3 mb-3.5" style={{ backgroundColor: '#ffffff' }}>
                  {activeCompetencies.map((key) => {
                    const comp = result.competencyResults[key];
+                   const originalCompPercent = comp.percentage;
+                   const makeupCompScore = Math.round(comp.score * 0.8);
+                   const makeupCompPercent = comp.total > 0 ? (makeupCompScore / comp.total) * 100 : 0;
                    return (
                      <div key={key} className="p-1.5 border border-slate-100 rounded-lg relative" style={{ backgroundColor: competencyBg[key] }}>
                         <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1" style={{ color: '#64748b' }}>{comp.label}</p>
                         <div className="flex justify-between items-baseline">
-                           <span className={`display-font text-sm font-bold ${competencyColors[key]}`}>{comp.percentage.toFixed(0)}%</span>
-                           <span className="text-[9px] font-semibold text-slate-400" style={{ color: '#94a3b8' }}>{comp.score} / {comp.total} 点</span>
+                           <span className={`display-font text-sm font-bold ${competencyColors[key]}`}>
+                              {result.student.isMakeup ? (
+                                <span>
+                                  <span className="line-through text-slate-400 mr-1">{originalCompPercent.toFixed(0)}%</span>
+                                  <span>→ {makeupCompPercent.toFixed(0)}%</span>
+                                </span>
+                              ) : `${originalCompPercent.toFixed(0)}%`}
+                           </span>
+                           <span className="text-[9px] font-semibold text-slate-400" style={{ color: '#94a3b8' }}>
+                              {result.student.isMakeup ? (
+                                <span>
+                                  <span className="line-through text-slate-350 mr-1">{comp.score}</span>
+                                  <span className="font-bold">→ {makeupCompScore}</span>
+                                  <span> / {comp.total} 点</span>
+                                </span>
+                              ) : `${comp.score} / {comp.total} 点`}
+                           </span>
                         </div>
                         <div className="w-full bg-slate-200 h-1 mt-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#e2e8f0' }}>
-                           <div className={`h-full ${barColors[key]} transition-all`} style={{ width: `${comp.percentage}%` }}></div>
+                           <div className={`h-full ${barColors[key]} transition-all`} style={{ width: `${result.student.isMakeup ? makeupCompPercent : comp.percentage}%` }}></div>
                         </div>
                      </div>
                    );
@@ -462,11 +522,11 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                 <div className="flex-1 min-w-0">
                    <div 
                      className={`text-white font-black tracking-wider display-font break-words ${
-                       (sessionTitle || "ASSESSMENT REPORT").length > 50 ? 'text-[12px] leading-tight' : (sessionTitle || "ASSESSMENT REPORT").length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
+                       ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 50 ? 'text-[12px] leading-tight' : ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
                      }`} 
                      style={{ color: '#ffffff' }}
                    >
-                      {sessionTitle || "ASSESSMENT REPORT"}
+                      {sessionTitle || "ASSESSMENT REPORT"}{result.student.isMakeup ? "（追試）" : ""}
                    </div>
                 </div>
                 <div className="text-right shrink-0">
@@ -493,8 +553,21 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                       </h2>
                    </div>
                 </div>
-                <div className="text-indigo-400 font-extrabold text-[10.5px] tracking-widest uppercase shrink-0" style={{ color: '#818cf8' }}>
-                   裏面 (101問以降)
+                <div className="flex items-center gap-3 shrink-0">
+                   {onToggleMakeup && (
+                     <label className="no-print flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 rounded text-white text-[10px] font-bold cursor-pointer transition-colors">
+                       <input 
+                         type="checkbox" 
+                         checked={!!result.student.isMakeup} 
+                         onChange={() => onToggleMakeup(result.student.id)} 
+                         className="accent-indigo-500 w-3.5 h-3.5 cursor-pointer"
+                       />
+                       <span>追試験 (80%)</span>
+                     </label>
+                   )}
+                   <div className="text-indigo-400 font-extrabold text-[10.5px] tracking-widest uppercase" style={{ color: '#818cf8' }}>
+                      裏面 (101問以降)
+                   </div>
                 </div>
              </div>
           </div>
@@ -597,11 +670,11 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
             <div className="flex-1 min-w-0">
                <div 
                  className={`text-white font-black tracking-wider display-font break-words ${
-                   (sessionTitle || "ASSESSMENT REPORT").length > 50 ? 'text-[12px] leading-tight' : (sessionTitle || "ASSESSMENT REPORT").length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
+                   ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 50 ? 'text-[12px] leading-tight' : ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
                  }`} 
                  style={{ color: '#ffffff' }}
                >
-                  {sessionTitle || "ASSESSMENT REPORT"}
+                  {sessionTitle || "ASSESSMENT REPORT"}{result.student.isMakeup ? "（追試）" : ""}
                </div>
             </div>
             <div className="text-right shrink-0">
@@ -611,24 +684,35 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
             </div>
          </div>
          
-         {/* Student details row */}
-         <div className="flex items-center justify-between border-t border-slate-800/80 pt-3 gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-               <div className="bg-indigo-600 text-white px-3.5 py-1.5 font-black text-sm rounded-md display-font tracking-wide shrink-0" style={{ backgroundColor: '#4f46e5', color: '#ffffff' }}>
-                  {formatClassAndNumber(result.student)}
-               </div>
-               <div className="flex flex-col justify-center min-w-0 leading-tight">
-                  {result.student.furigana && (
-                    <span className="text-[10px] text-slate-300 font-bold tracking-wider truncate mb-0.5" style={{ color: '#cbd5e1' }}>
-                       {result.student.furigana}
-                    </span>
-                  )}
-                  <h2 className="text-xl md:text-2xl font-black text-white mb-0 tracking-tight display-font truncate animate-fade-in" style={{ color: '#ffffff' }}>
-                     {result.student.name}
-                  </h2>
-               </div>
-            </div>
-         </div>
+          {/* Student details row */}
+          <div className="flex items-center justify-between border-t border-slate-800/80 pt-3 gap-3">
+             <div className="flex items-center gap-3 min-w-0">
+                <div className="bg-indigo-600 text-white px-3.5 py-1.5 font-black text-sm rounded-md display-font tracking-wide shrink-0" style={{ backgroundColor: '#4f46e5', color: '#ffffff' }}>
+                   {formatClassAndNumber(result.student)}
+                </div>
+                <div className="flex flex-col justify-center min-w-0 leading-tight">
+                   {result.student.furigana && (
+                     <span className="text-[10px] text-slate-300 font-bold tracking-wider truncate mb-0.5" style={{ color: '#cbd5e1' }}>
+                        {result.student.furigana}
+                     </span>
+                   )}
+                   <h2 className="text-xl md:text-2xl font-black text-white mb-0 tracking-tight display-font truncate animate-fade-in" style={{ color: '#ffffff' }}>
+                      {result.student.name}
+                   </h2>
+                </div>
+             </div>
+             {onToggleMakeup && (
+               <label className="no-print flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg text-white text-xs font-bold cursor-pointer transition-colors shrink-0">
+                 <input 
+                   type="checkbox" 
+                   checked={!!result.student.isMakeup} 
+                   onChange={() => onToggleMakeup(result.student.id)} 
+                   className="accent-indigo-500 w-4 h-4 cursor-pointer"
+                 />
+                 <span>追試験 (80%)</span>
+               </label>
+             )}
+          </div>
       </div>
 
       <div className={`${pContent} flex-1 flex flex-col bg-white`} style={{ backgroundColor: '#ffffff' }}>
@@ -636,8 +720,33 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
         {/* Statistics Cards */}
         <div className={`grid grid-cols-4 gap-4 ${mbStats} avoid-break`} style={{ backgroundColor: '#ffffff' }}>
            {[
-             { label: '総合得点', val: `${result.score} / ${result.totalPoints}`, sub: 'SCORE', color: 'text-slate-900' },
-             { label: '正答率', val: `${result.accuracy.toFixed(1)}%`, sub: 'ACCURACY', color: 'text-indigo-600' },
+             { 
+               label: '総合得点', 
+               val: result.student.isMakeup ? (
+                 <span>
+                   <span className="line-through text-slate-400 mr-1">{result.score}</span>
+                   <span className="text-emerald-600 font-bold">→ {Math.round(result.score * 0.8)}</span>
+                   <span className="text-slate-400 text-[10px] ml-1">/ {result.totalPoints}</span>
+                 </span>
+               ) : (
+                 `${result.score} / ${result.totalPoints}`
+               ), 
+               sub: 'SCORE', 
+               color: 'text-slate-900' 
+             },
+             { 
+               label: '正答率', 
+               val: result.student.isMakeup ? (
+                 <span>
+                   <span className="line-through text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</span>
+                   <span className="text-indigo-600 font-bold">→ {((Math.round(result.score * 0.8) / result.totalPoints) * 100).toFixed(1)}%</span>
+                 </span>
+               ) : (
+                 `${result.accuracy.toFixed(1)}%`
+               ), 
+               sub: 'ACCURACY', 
+               color: 'text-indigo-600' 
+             },
              { label: '正解問題数', val: `${result.details.filter(d => d.isCorrect).length}`, sub: `OF ${result.details.length} ITEMS`, color: 'text-slate-900' },
              { label: 'テスト平均正答率', val: `${(result.details.reduce((acc, d) => acc + (d.overallAccuracy || 0), 0) / result.details.length).toFixed(1)}%`, sub: 'AVERAGE', color: 'text-slate-400' }
            ].map((stat, i) => (
@@ -646,7 +755,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                    <span className="text-[9px] font-bold text-slate-600 uppercase tracking-tight truncate shrink-0" style={{ color: '#475569' }}>{stat.label}</span>
                    <span className="text-[7.5px] font-black text-slate-400 uppercase tracking-wider truncate" style={{ color: '#94a3b8' }}>{stat.sub}</span>
                 </div>
-                <p className={`display-font font-bold text-base leading-none ${stat.color}`}>{stat.val}</p>
+                <div className={`display-font font-bold text-base leading-none ${stat.color}`}>{stat.val}</div>
              </div>
            ))}
         </div>
@@ -656,15 +765,33 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
           <div className={`grid grid-cols-3 gap-4 ${mbSpecs} avoid-break`} style={{ backgroundColor: '#ffffff' }}>
              {activeCompetencies.map((key) => {
                const comp = result.competencyResults[key];
+               const originalCompPercent = comp.percentage;
+               const makeupCompScore = Math.round(comp.score * 0.8);
+               const makeupCompPercent = comp.total > 0 ? (makeupCompScore / comp.total) * 100 : 0;
                return (
                  <div key={key} className={`${compCardPadding} border border-slate-100 rounded-lg relative`} style={{ backgroundColor: competencyBg[key] }}>
                     <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1" style={{ color: '#64748b' }}>{comp.label}</p>
                     <div className="flex justify-between items-baseline">
-                       <span className={`display-font text-base font-bold ${competencyColors[key]}`}>{comp.percentage.toFixed(0)}%</span>
-                       <span className="text-[9px] font-semibold text-slate-400" style={{ color: '#94a3b8' }}>{comp.score} / {comp.total} 点</span>
+                       <span className={`display-font text-base font-bold ${competencyColors[key]}`}>
+                          {result.student.isMakeup ? (
+                            <span>
+                              <span className="line-through text-slate-400 mr-1">{originalCompPercent.toFixed(0)}%</span>
+                              <span>→ {makeupCompPercent.toFixed(0)}%</span>
+                            </span>
+                          ) : `${originalCompPercent.toFixed(0)}%`}
+                       </span>
+                       <span className="text-[9px] font-semibold text-slate-400" style={{ color: '#94a3b8' }}>
+                          {result.student.isMakeup ? (
+                            <span>
+                              <span className="line-through text-slate-350 mr-1">{comp.score}</span>
+                              <span className="font-bold">→ {makeupCompScore}</span>
+                              <span> / {comp.total} 点</span>
+                            </span>
+                          ) : `${comp.score} / {comp.total} 点`}
+                       </span>
                     </div>
                     <div className="w-full bg-slate-200 h-1.5 mt-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#e2e8f0' }}>
-                       <div className={`h-full ${barColors[key]} transition-all`} style={{ width: `${comp.percentage}%` }}></div>
+                       <div className={`h-full ${barColors[key]} transition-all`} style={{ width: `${result.student.isMakeup ? makeupCompPercent : comp.percentage}%` }}></div>
                     </div>
                  </div>
                );

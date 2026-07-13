@@ -571,7 +571,7 @@ const App: React.FC = () => {
       });
     });
     if (activeResults.length === 0) return 0;
-    return activeResults.reduce((acc, r) => acc + r.score, 0) / activeResults.length;
+    return activeResults.reduce((acc, r) => acc + (r.student.isMakeup ? Math.round(r.score * 0.8) : r.score), 0) / activeResults.length;
   }, [results, rawAnswers]);
 
   const classStats = useMemo(() => {
@@ -589,7 +589,7 @@ const App: React.FC = () => {
     activeResults.forEach(r => {
       const cls = r.student.class;
       if (!stats[cls]) stats[cls] = { totalScore: 0, count: 0 };
-      stats[cls].totalScore += r.score;
+      stats[cls].totalScore += r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
       stats[cls].count += 1;
     });
     return stats;
@@ -604,6 +604,19 @@ const App: React.FC = () => {
     }));
     return { ...r, details };
   }, [rawAnswers, questions, overallQuestionStats]);
+
+  const handleToggleMakeup = useCallback((studentId: string) => {
+    setStudents(prev => prev.map(s => s.id === studentId ? { ...s, isMakeup: !s.isMakeup } : s));
+    setResults(prev => prev.map(r => {
+      if (r.student.id === studentId) {
+        return {
+          ...r,
+          student: { ...r.student, isMakeup: !r.student.isMakeup }
+        };
+      }
+      return r;
+    }));
+  }, []);
 
   const selectedFullResult = useMemo(() => {
     const summary = sidebarList[selectedResultIndex];
@@ -1634,7 +1647,7 @@ const App: React.FC = () => {
                 </div>
               </div>
               <div className="flex-1 flex flex-col overflow-y-auto compact-scroll shadow-lg rounded-xl bg-white border border-slate-200">
-                 <ResultReport result={selectedFullResult} sessionTitle={sessionTitle} />
+                 <ResultReport result={selectedFullResult} sessionTitle={sessionTitle} onToggleMakeup={handleToggleMakeup} />
               </div>
             </div>
           </div>
@@ -1770,11 +1783,11 @@ const App: React.FC = () => {
                         </div>
                         <div className="bg-white p-5 rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 shadow-xs flex flex-col justify-between">
                            <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">最高得点</p>
-                           <p className="text-3xl font-bold display-font text-emerald-600 mt-2">{Math.max(...results.map(r => r.score), 0)} <span className="text-xs font-normal text-slate-400">点</span></p>
+                           <p className="text-3xl font-bold display-font text-emerald-600 mt-2">{Math.max(...results.map(r => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score), 0)} <span className="text-xs font-normal text-slate-400">点</span></p>
                         </div>
                         <div className="bg-white p-5 rounded-xl border border-slate-200 border-l-4 border-l-rose-500 shadow-xs flex flex-col justify-between">
                            <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">最低得点</p>
-                           <p className="text-3xl font-bold display-font text-rose-500 mt-2">{Math.max(0, Math.min(...results.map(r => r.score), 100))} <span className="text-xs font-normal text-slate-400">点</span></p>
+                           <p className="text-3xl font-bold display-font text-rose-500 mt-2">{Math.max(0, Math.min(...results.map(r => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score), 100))} <span className="text-xs font-normal text-slate-400">点</span></p>
                         </div>
                      </div>
 
