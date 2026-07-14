@@ -455,7 +455,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                                   <span className="font-bold">→ {makeupCompScore}</span>
                                   <span> / {comp.total} 点</span>
                                 </span>
-                              ) : `${comp.score} / {comp.total} 点`}
+                              ) : `${comp.score} / ${comp.total} 点`}
                            </span>
                         </div>
                         <div className="w-full bg-slate-200 h-1 mt-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#e2e8f0' }}>
@@ -797,7 +797,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                               <span className="font-bold">→ {makeupCompScore}</span>
                               <span> / {comp.total} 点</span>
                             </span>
-                          ) : `${comp.score} / {comp.total} 点`}
+                          ) : `${comp.score} / ${comp.total} 点`}
                        </span>
                     </div>
                     <div className="w-full bg-slate-200 h-1.5 mt-1.5 rounded-full overflow-hidden" style={{ backgroundColor: '#e2e8f0' }}>
