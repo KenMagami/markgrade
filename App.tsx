@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Student, Question, StudentAnswer, ScoringResult, ArchiveData, CompetencyType, COMPETENCY_LABELS, RangeSlot } from './types';
+import { Student, Question, StudentAnswer, ScoringResult, ArchiveData, CompetencyType, COMPETENCY_LABELS, RangeSlot, normalizeAnswer, isAnswerCorrect, evaluateStudentAnswers } from './types';
 import { SetupForm } from './components/SetupForm';
 import { ResultReport } from './components/ResultReport';
 import { StandingsReport } from './components/StandingsReport';
@@ -538,7 +538,7 @@ const App: React.FC = () => {
       if (keys.length === 0) return false;
       return keys.some(k => {
         const value = ans.answers[Number(k)];
-        return value !== undefined && value !== null && value.trim() !== "";
+        return value !== undefined && value !== null && normalizeAnswer(value) !== "";
       });
     });
 
@@ -550,11 +550,20 @@ const App: React.FC = () => {
     }
 
     questions.forEach(q => {
-      let correct = 0;
-      activeRawAnswers.forEach(ans => {
-        if (ans.answers[q.number] === q.correctAnswer) correct++;
+      stats[q.number] = 0;
+    });
+
+    activeRawAnswers.forEach(ans => {
+      const isCorrectMap = evaluateStudentAnswers(questions, ans.answers);
+      questions.forEach(q => {
+        if (isCorrectMap[q.number]) {
+          stats[q.number] = (stats[q.number] || 0) + 1;
+        }
       });
-      stats[q.number] = (correct / activeRawAnswers.length) * 100;
+    });
+
+    questions.forEach(q => {
+      stats[q.number] = ((stats[q.number] || 0) / activeRawAnswers.length) * 100;
     });
     return stats;
   }, [rawAnswers, questions]);
@@ -567,7 +576,7 @@ const App: React.FC = () => {
       if (keys.length === 0) return false;
       return keys.some(k => {
         const val = ans.answers[Number(k)];
-        return val !== undefined && val !== null && val.trim() !== "";
+        return val !== undefined && val !== null && normalizeAnswer(val) !== "";
       });
     });
     if (activeResults.length === 0) return 0;
@@ -583,7 +592,7 @@ const App: React.FC = () => {
       if (keys.length === 0) return false;
       return keys.some(k => {
         const val = ans.answers[Number(k)];
-        return val !== undefined && val !== null && val.trim() !== "";
+        return val !== undefined && val !== null && normalizeAnswer(val) !== "";
       });
     });
     activeResults.forEach(r => {
@@ -598,9 +607,16 @@ const App: React.FC = () => {
   const getFullDetailResult = useCallback((r: ScoringResult) => {
     const ans = rawAnswers.find(a => a.studentId === r.student.id);
     if (!ans) return r;
+    const isCorrectMap = evaluateStudentAnswers(questions, ans.answers);
     const details = questions.map(q => ({
-      questionNumber: q.number, correctAnswer: q.correctAnswer, studentAnswer: ans.answers[q.number] || "",
-      isCorrect: ans.answers[q.number] === q.correctAnswer, point: q.point, group: q.group, competency: q.competency, overallAccuracy: overallQuestionStats[q.number]
+      questionNumber: q.number,
+      correctAnswer: q.orderGroup ? `${q.correctAnswer} (順不同:G${q.orderGroup})` : q.correctAnswer,
+      studentAnswer: ans.answers[q.number] || "",
+      isCorrect: !!isCorrectMap[q.number],
+      point: q.point,
+      group: q.group,
+      competency: q.competency,
+      overallAccuracy: overallQuestionStats[q.number]
     }));
     return { ...r, details };
   }, [rawAnswers, questions, overallQuestionStats]);
@@ -709,16 +725,16 @@ const App: React.FC = () => {
     }));
   }, [results, filterClass]);
 
-  const handleProcessAnswers = (answers: StudentAnswer[]) => {
-    setRawAnswers(answers);
-    const newResults: ScoringResult[] = answers.map(ans => {
-      const student = students.find(s => s.id === ans.studentId) || { id: ans.studentId, name: '未処理', class: '-' };
+  const calculateResults = useCallback((answers: StudentAnswer[], currentQuestions: Question[], currentStudents: Student[]): ScoringResult[] => {
+    return answers.map(ans => {
+      const student = currentStudents.find(s => s.id === ans.studentId) || { id: ans.studentId, name: '未処理', class: '-' };
       let score = 0; let totalPoints = 0;
       const compMap: Record<CompetencyType, { score: number; total: number }> = { 
         none: { score: 0, total: 0 }, knowledge: { score: 0, total: 0 }, thinking: { score: 0, total: 0 }, attitude: { score: 0, total: 0 } 
       };
-      questions.forEach(q => {
-        const isCorrect = ans.answers[q.number] === q.correctAnswer;
+      const isCorrectMap = evaluateStudentAnswers(currentQuestions, ans.answers);
+      currentQuestions.forEach(q => {
+        const isCorrect = !!isCorrectMap[q.number];
         totalPoints += q.point;
         if (q.competency) compMap[q.competency].total += q.point;
         if (isCorrect) { score += q.point; if (q.competency) compMap[q.competency].score += q.point; }
@@ -729,6 +745,11 @@ const App: React.FC = () => {
       });
       return { student, score, totalPoints, accuracy: totalPoints > 0 ? (score / totalPoints) * 100 : 0, competencyResults, details: [] };
     });
+  }, []);
+
+  const handleProcessAnswers = (answers: StudentAnswer[]) => {
+    setRawAnswers(answers);
+    const newResults: ScoringResult[] = calculateResults(answers, questions, students);
     setResults(newResults);
     saveToArchive(newResults, answers);
     setSelectedResultIndex(0);
@@ -779,12 +800,18 @@ const App: React.FC = () => {
   const handleResumeSession = (archive: ArchiveData) => {
     setStudents(archive.students);
     setQuestions(archive.questions);
-    setResults(archive.results);
-    setRawAnswers(archive.rawAnswers);
+    setRawAnswers(archive.rawAnswers || []);
     setSessionTitle(archive.name);
     setCurrentSessionId(archive.id);
     setSelectedResultIndex(0);
     setRangeSlots(archive.rangeSlots || []);
+    
+    // Automatically recalculate scores using normalized answers
+    const recalculatedResults = (archive.rawAnswers && archive.rawAnswers.length > 0)
+      ? calculateResults(archive.rawAnswers, archive.questions, archive.students)
+      : archive.results;
+    setResults(recalculatedResults);
+
     if (archive.rawAnswers && archive.rawAnswers.length > 0) {
       triggerLapChange(4);
     } else {
@@ -1049,9 +1076,10 @@ const App: React.FC = () => {
         }
       }
       let row = `${studentNumber},${r.student.class},${r.student.name},${r.score},${r.accuracy.toFixed(1)}`;
+      const isCorrectMap = evaluateStudentAnswers(questions, studentAns?.answers);
       groups.forEach(g => {
         let groupScore = 0;
-        questions.filter(q => q.group === g).forEach(q => { if (studentAns?.answers[q.number] === q.correctAnswer) groupScore += q.point; });
+        questions.filter(q => q.group === g).forEach(q => { if (isCorrectMap[q.number]) groupScore += q.point; });
         row += `,${groupScore}`;
       });
       competencies.forEach(k => { row += `,${r.competencyResults[k]?.score || 0}`; });

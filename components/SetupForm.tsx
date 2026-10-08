@@ -6,6 +6,7 @@ import {
   CompetencyType,
   COMPETENCY_LABELS,
   RangeSlot,
+  normalizeAnswer,
 } from "../types";
 
 interface SetupFormProps {
@@ -557,11 +558,11 @@ export const SetupForm: React.FC<SetupFormProps> = ({
         const answers: StudentAnswer[] = lines
           .slice(1)
           .map((line) => {
-            const parts = line.split(",").map((s) => s.trim());
+            const parts = line.split(",").map((s) => s.trim().replace(/^["'“”](.*)["'“”]$/, '$1').trim());
             if (parts.length < 2) return null;
             const ansMap: Record<number, string> = {};
             questions.forEach((q, idx) => {
-              ansMap[q.number] = parts[idx + 1] || "";
+              ansMap[q.number] = parts[idx + 1] !== undefined ? parts[idx + 1].trim().replace(/^["'“”](.*)["'“”]$/, '$1').trim() : "";
             });
             return { studentId: parts[0], answers: ansMap };
           })
@@ -1744,11 +1745,11 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const chars = bulkInput.replace(/\s/g, "").split("");
+                        const chars = bulkInput.replace(/\s/g, "").split("").map(c => normalizeAnswer(c));
                         setQuestions((prev) =>
                           prev.map((q, idx) => {
                             if (idx < chars.length) {
-                              return { ...q, correctAnswer: chars[idx].toUpperCase() };
+                              return { ...q, correctAnswer: chars[idx] };
                             }
                             return q;
                           }),
@@ -1787,16 +1788,53 @@ export const SetupForm: React.FC<SetupFormProps> = ({
 
             {/* Right questions Grid list */}
             <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50 compact-scroll">
+              {/* 順不同（入れ替え解答）の案内バナー */}
+              <div className="mb-4 bg-gradient-to-r from-purple-50 via-indigo-50/40 to-white border border-purple-200/90 rounded-xl p-3 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0 text-xs shadow-xs">
+                    <i className="fa-solid fa-shuffle"></i>
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-purple-950 flex items-center gap-2">
+                      <span>順不同（入れ替え解答）の設定方法</span>
+                      <span className="text-[9px] bg-purple-200 text-purple-800 font-extrabold px-1.5 py-0.2 rounded-full">重複防止機能付き</span>
+                    </div>
+                    <p className="text-[11px] text-purple-700/90 leading-tight mt-0.5">
+                      例：問1と問2で「③と④（順不同）」にしたい場合、問1の正解に「3（または③）」、問2の正解に「4（または④）」を入力し、両カードの「順不同」を同じグループ（例: G1）にしてください。生徒が「3と4」「4と3」のどちらの順序で書いても両方正解（○）となり、同じ記号を重複して書いた場合は1問分のみ正解として安全に採点されます。
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
                 {questions.map((q) => (
                   <div
                     key={q.number}
-                    className={`bg-white border rounded-lg shadow-xs overflow-hidden flex flex-col hover:border-blue-300 transition-all ${flashingQs.has(q.number) ? "animate-flash" : "border-slate-200/80"}`}
+                    className={`bg-white border rounded-lg shadow-xs overflow-hidden flex flex-col hover:border-blue-300 transition-all ${
+                      q.orderGroup
+                        ? "border-purple-300 ring-1 ring-purple-200/80 shadow-purple-50/50"
+                        : flashingQs.has(q.number)
+                          ? "animate-flash"
+                          : "border-slate-200/80"
+                    }`}
                   >
-                    <div className="bg-slate-50/70 p-2 flex justify-between items-center border-b border-slate-100">
-                      <span className="display-font font-bold text-xs text-blue-600">
-                        Q{q.number.toString().padStart(2, "0")}
-                      </span>
+                    <div className={`p-2 flex justify-between items-center border-b transition-colors ${
+                      q.orderGroup ? "bg-purple-50/80 border-purple-100" : "bg-slate-50/70 border-slate-100"
+                    }`}>
+                      <div className="flex items-center space-x-1.5">
+                        <span className="display-font font-bold text-xs text-blue-600">
+                          Q{q.number.toString().padStart(2, "0")}
+                        </span>
+                        {q.orderGroup && (
+                          <span
+                            className="text-[8px] bg-purple-600 text-white font-extrabold px-1 py-0.2 rounded shadow-2xs cursor-help flex items-center gap-0.5"
+                            title={`順不同グループ ${q.orderGroup}: このグループ内の問題同士は順不同で照合されます`}
+                          >
+                            <i className="fa-solid fa-shuffle text-[7px]"></i>
+                            <span>G{q.orderGroup}</span>
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center space-x-1">
                         <input
                           type="number"
@@ -1821,31 +1859,62 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                         <span className="text-[9px] text-slate-400">点</span>
                       </div>
                     </div>
-                    <div className="p-3 space-y-2.5">
-                      <input
-                        type="text"
-                        maxLength={1}
-                        id={`correct-answer-${q.number}`}
-                        value={q.correctAnswer}
-                        onChange={(e) => {
-                          const val = e.target.value.toUpperCase();
-                          updateQ(q.number, "correctAnswer", val);
-                          if (val.length >= 1) {
-                            // Wait a tiny bit for React state update before highlighting/focusing the next one
-                            setTimeout(() => {
-                              const nextInput = document.getElementById(
-                                `correct-answer-${q.number + 1}`
-                              ) as HTMLInputElement | null;
-                              if (nextInput) {
-                                nextInput.focus();
-                                nextInput.select();
-                              }
-                            }, 30);
-                          }
-                        }}
-                        placeholder="正解"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg p-1.5 text-center font-bold text-blue-600 outline-none text-base focus:bg-white focus:border-blue-400 transition-all focus:ring-2 focus:ring-blue-100"
-                      />
+                    <div className="p-3 space-y-2">
+                      <div>
+                        <input
+                          type="text"
+                          maxLength={10}
+                          id={`correct-answer-${q.number}`}
+                          value={q.correctAnswer}
+                          onChange={(e) => {
+                            const val = normalizeAnswer(e.target.value);
+                            updateQ(q.number, "correctAnswer", val);
+                            if (val.length === 1 && !['/', ',', '|'].includes(val)) {
+                              // Wait a tiny bit for React state update before highlighting/focusing the next one
+                              setTimeout(() => {
+                                const nextInput = document.getElementById(
+                                  `correct-answer-${q.number + 1}`
+                                ) as HTMLInputElement | null;
+                                if (nextInput) {
+                                  nextInput.focus();
+                                  nextInput.select();
+                                }
+                              }, 30);
+                            }
+                          }}
+                          placeholder="正解"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg p-1.5 text-center font-bold text-blue-600 outline-none text-base focus:bg-white focus:border-blue-400 transition-all focus:ring-2 focus:ring-blue-100"
+                        />
+                      </div>
+
+                      {/* 順不同グループ選択 */}
+                      <div className="flex items-center justify-between text-[10px] bg-slate-50/80 px-2 py-1 rounded-md border border-slate-100">
+                        <span className="text-[9px] font-bold text-slate-500 flex items-center gap-1">
+                          <i className="fa-solid fa-shuffle text-[8px] text-purple-500"></i>
+                          <span>順不同</span>
+                        </span>
+                        <select
+                          value={q.orderGroup || ""}
+                          onChange={(e) => updateQ(q.number, "orderGroup", e.target.value)}
+                          className={`text-[9px] font-bold py-0.5 px-1 rounded border outline-none cursor-pointer transition-colors ${
+                            q.orderGroup
+                              ? "bg-purple-100 text-purple-900 border-purple-300 ring-1 ring-purple-200"
+                              : "bg-white text-slate-400 border-slate-200 hover:text-slate-600"
+                          }`}
+                          title="同じグループ番号に設定した問題同士は順不同（入れ替え解答可能）として採点されます"
+                        >
+                          <option value="">なし</option>
+                          <option value="1">G1</option>
+                          <option value="2">G2</option>
+                          <option value="3">G3</option>
+                          <option value="4">G4</option>
+                          <option value="5">G5</option>
+                          <option value="6">G6</option>
+                          <option value="7">G7</option>
+                          <option value="8">G8</option>
+                        </select>
+                      </div>
+
                       <select
                         value={q.competency}
                         onChange={(e) =>
@@ -1963,12 +2032,12 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                 </button>
                 <button
                   onClick={() => {
-                    const chars = bulkInput.replace(/\s/g, "").split("");
+                    const chars = bulkInput.replace(/\s/g, "").split("").map(c => normalizeAnswer(c));
                     setQuestions((prev) =>
                       prev.map((q, i) => ({
                         ...q,
                         correctAnswer: chars[i]
-                          ? chars[i].toUpperCase()
+                          ? chars[i]
                           : q.correctAnswer,
                       })),
                     );
