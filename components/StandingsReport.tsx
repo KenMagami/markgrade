@@ -29,6 +29,7 @@ interface StandingsReportProps {
   filterClass?: string | null;
   sortBy?: 'score' | 'id';
   rankMap: Map<string, number>;
+  classRankMap?: Map<string, number>;
 }
 
 export const StandingsReport: React.FC<StandingsReportProps> = ({
@@ -37,14 +38,48 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
   filterClass,
   sortBy,
   rankMap,
+  classRankMap: externalClassRankMap,
 }) => {
+  // Compute classRankMap if not provided, ensuring identical scores have identical ranks
+  const classRankMap = useMemo(() => {
+    if (externalClassRankMap) return externalClassRankMap;
+    const map = new Map<string, number>();
+    const getEffScore = (r: ScoringResult) => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+    const classGroups = new Map<string, ScoringResult[]>();
+    results.forEach(r => {
+      const cls = r.student.class || '';
+      if (!classGroups.has(cls)) classGroups.set(cls, []);
+      classGroups.get(cls)!.push(r);
+    });
+    classGroups.forEach(group => {
+      const sorted = [...group].sort((a, b) => {
+        const diff = getEffScore(b) - getEffScore(a);
+        if (diff !== 0) return diff;
+        return a.student.id.localeCompare(b.student.id);
+      });
+      let rank = 1;
+      for (let i = 0; i < sorted.length; i++) {
+        if (i > 0 && getEffScore(sorted[i]) < getEffScore(sorted[i - 1])) {
+          rank = i + 1;
+        }
+        map.set(sorted[i].student.id, rank);
+      }
+    });
+    return map;
+  }, [results, externalClassRankMap]);
+
   // Sort and filter results
   const filteredResults = useMemo(() => {
     let data = filterClass ? results.filter(r => r.student.class === filterClass) : results;
     if (sortBy === 'score') {
-      return data.sort((a, b) => (rankMap.get(a.student.id) || 0) - (rankMap.get(b.student.id) || 0));
+      return [...data].sort((a, b) => {
+        const rankA = rankMap.get(a.student.id) || 0;
+        const rankB = rankMap.get(b.student.id) || 0;
+        if (rankA !== rankB) return rankA - rankB;
+        return a.student.id.localeCompare(b.student.id);
+      });
     }
-    return data.sort((a, b) => a.student.id.localeCompare(b.student.id));
+    return [...data].sort((a, b) => a.student.id.localeCompare(b.student.id));
   }, [results, filterClass, sortBy, rankMap]);
 
   // Statistics calculation
@@ -233,26 +268,29 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
             <table className="w-full text-xs text-left border-collapse">
               <thead>
                 <tr className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
-                  <th className="py-2.5 px-3 uppercase tracking-wider text-center" style={{ width: '10%' }}>順位</th>
-                  <th className="py-2.5 px-3 font-bold uppercase tracking-wider" style={{ width: '15%' }}>クラス</th>
-                  <th className="py-2.5 px-3 font-bold uppercase tracking-wider" style={{ width: '20%' }}>出席番号</th>
-                  <th className="py-2.5 px-3 font-bold" style={{ width: '25%' }}>名前</th>
-                  <th className="py-2.5 px-3 text-right font-bold uppercase tracking-wider" style={{ width: '15%' }}>得点 (率)</th>
-                  <th className="py-2.5 px-3 text-center font-bold" style={{ width: '15%' }}>グレード</th>
+                  <th className="py-2.5 px-2 uppercase tracking-wider text-center" style={{ width: '8%' }}>全体順位</th>
+                  <th className="py-2.5 px-2 uppercase tracking-wider text-center" style={{ width: '9%' }}>クラス順位</th>
+                  <th className="py-2.5 px-2 font-bold uppercase tracking-wider text-center" style={{ width: '12%' }}>クラス</th>
+                  <th className="py-2.5 px-2 font-bold uppercase tracking-wider text-center" style={{ width: '16%' }}>出席番号</th>
+                  <th className="py-2.5 px-3 font-bold" style={{ width: '23%' }}>名前</th>
+                  <th className="py-2.5 px-3 text-right font-bold uppercase tracking-wider" style={{ width: '18%' }}>得点 (率)</th>
+                  <th className="py-2.5 px-2 text-center font-bold" style={{ width: '14%' }}>グレード</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredResults.map((r, i) => {
+                {filteredResults.map((r) => {
                   const effectiveAccuracy = r.student.isMakeup 
                     ? (r.totalPoints > 0 ? (Math.round(r.score * 0.8) / r.totalPoints) * 100 : 0)
                     : r.accuracy;
                   const evalInfo = getScoreEvaluation(effectiveAccuracy);
-                  const rank = rankMap.get(r.student.id) || (i + 1);
+                  const rank = rankMap.get(r.student.id) || 1;
+                  const classRank = classRankMap.get(r.student.id) || 1;
                   return (
                     <tr key={r.student.id} className="border-b border-slate-100 hover:bg-slate-50/40">
-                      <td className="py-2 px-3 text-center font-bold display-font text-slate-700">{rank}</td>
-                      <td className="py-2 px-3 text-slate-600 font-semibold">{r.student.class || "-"}</td>
-                      <td className="py-2 px-3 font-mono text-slate-500">{getFormattedStudentNumber(r.student)}</td>
+                      <td className="py-2 px-2 text-center font-extrabold display-font text-slate-800">{rank}</td>
+                      <td className="py-2 px-2 text-center font-extrabold display-font text-indigo-700">{classRank}</td>
+                      <td className="py-2 px-2 text-center text-slate-600 font-semibold">{r.student.class || "-"}</td>
+                      <td className="py-2 px-2 text-center font-mono text-slate-500">{getFormattedStudentNumber(r.student)}</td>
                       <td className="py-2 px-3 font-bold text-slate-800">{r.student.name}</td>
                       <td className="py-2 px-3 text-right font-bold text-slate-900 display-font">
                         {r.student.isMakeup ? (
@@ -268,7 +306,7 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                           <span>{r.score}点 <span className="text-[10px] text-slate-400 font-normal">({r.accuracy.toFixed(0)}%)</span></span>
                         )}
                       </td>
-                      <td className="py-2 px-3 text-center">
+                      <td className="py-2 px-2 text-center">
                         <span className={`text-[10px] font-black tracking-wider px-2 py-0.5 rounded-md border text-xs ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
                           {evalInfo.badgeText}
                         </span>
@@ -419,12 +457,13 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                 <table className="w-full text-xs text-left border-collapse" style={{ lineHeight: '1.2' }}>
                   <thead>
                     <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
-                      <th className="py-1 px-2.5 text-center uppercase tracking-wider font-bold" style={{ width: '8%', fontSize: '10px' }}>順位</th>
-                      <th className="py-1 px-2.5 tracking-wider font-bold" style={{ width: '12%', fontSize: '10px' }}>クラス</th>
-                      <th className="py-1 px-2.5 tracking-wider font-bold" style={{ width: '20%', fontSize: '10px' }}>出席番号</th>
-                      <th className="py-1 px-2.5 font-bold" style={{ width: '25%', fontSize: '10px' }}>名前</th>
-                      <th className="py-1 px-2.5 text-right tracking-wider font-bold" style={{ width: '18%', fontSize: '10px' }}>得点 (正答率)</th>
-                      <th className="py-1 px-2.5 text-center font-bold" style={{ width: '17%', fontSize: '10px' }}>グレード</th>
+                      <th className="py-1 px-1.5 text-center uppercase tracking-wider font-bold" style={{ width: '8%', fontSize: '10px' }}>全体順位</th>
+                      <th className="py-1 px-1.5 text-center uppercase tracking-wider font-bold" style={{ width: '9%', fontSize: '10px' }}>クラス順位</th>
+                      <th className="py-1 px-1.5 text-center tracking-wider font-bold" style={{ width: '11%', fontSize: '10px' }}>クラス</th>
+                      <th className="py-1 px-1.5 text-center tracking-wider font-bold" style={{ width: '16%', fontSize: '10px' }}>出席番号</th>
+                      <th className="py-1 px-2.5 font-bold" style={{ width: '24%', fontSize: '10px' }}>名前</th>
+                      <th className="py-1 px-2 text-right tracking-wider font-bold" style={{ width: '18%', fontSize: '10px' }}>得点 (正答率)</th>
+                      <th className="py-1 px-1.5 text-center font-bold" style={{ width: '14%', fontSize: '10px' }}>グレード</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -433,14 +472,16 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                         ? (r.totalPoints > 0 ? (Math.round(r.score * 0.8) / r.totalPoints) * 100 : 0)
                         : r.accuracy;
                       const evalInfo = getScoreEvaluation(effectiveAccuracy);
-                      const rank = rankMap.get(r.student.id) || (filteredResults.indexOf(r) + 1);
+                      const rank = rankMap.get(r.student.id) || 1;
+                      const classRank = classRankMap.get(r.student.id) || 1;
                       return (
                         <tr key={r.student.id} className="border-b border-slate-100 hover:bg-slate-50/10">
-                          <td className="py-[1px] px-2.5 text-center font-extrabold text-slate-700 display-font" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{rank}</td>
-                          <td className="py-[1px] px-2.5 font-bold text-slate-500" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{r.student.class || "-"}</td>
-                          <td className="py-[1px] px-2.5 font-mono text-slate-450 font-medium" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{getFormattedStudentNumber(r.student)}</td>
+                          <td className="py-[1px] px-1.5 text-center font-extrabold text-slate-800 display-font" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{rank}</td>
+                          <td className="py-[1px] px-1.5 text-center font-extrabold text-indigo-700 display-font" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{classRank}</td>
+                          <td className="py-[1px] px-1.5 text-center font-bold text-slate-500" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{r.student.class || "-"}</td>
+                          <td className="py-[1px] px-1.5 text-center font-mono text-slate-450 font-medium" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{getFormattedStudentNumber(r.student)}</td>
                           <td className="py-[1px] px-2.5 font-bold text-slate-800" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>{r.student.name}</td>
-                          <td className="py-[1px] px-2.5 text-right font-bold text-slate-900 display-font" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>
+                          <td className="py-[1px] px-2 text-right font-bold text-slate-900 display-font" style={{ fontSize: '10.5px', lineHeight: '1.2' }}>
                             {r.student.isMakeup ? (
                               <span>
                                 <span className="line-through text-slate-400 mr-1">{r.score}</span>
@@ -454,7 +495,7 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                               <span>{r.score} 点 <span className="text-[9px] text-slate-400 font-normal">({r.accuracy.toFixed(0)}%)</span></span>
                             )}
                           </td>
-                          <td className="py-[1px] px-2.5 text-center" style={{ lineHeight: '1.2' }}>
+                          <td className="py-[1px] px-1.5 text-center" style={{ lineHeight: '1.2' }}>
                             <span className={`text-[8px] font-black tracking-wider px-2 py-0.2 rounded border ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex, lineHeight: '1.1', display: 'inline-block' }}>
                               {evalInfo.badgeText}
                             </span>

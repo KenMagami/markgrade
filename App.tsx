@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Student, Question, StudentAnswer, ScoringResult, ArchiveData, CompetencyType, COMPETENCY_LABELS, RangeSlot, normalizeAnswer, isAnswerCorrect, evaluateStudentAnswers } from './types';
 import { SetupForm } from './components/SetupForm';
 import { ResultReport } from './components/ResultReport';
-import { StandingsReport } from './components/StandingsReport';
+import { StandingsReport, getFormattedStudentNumber } from './components/StandingsReport';
 import { 
   auth, 
   signInWithPopup, 
@@ -482,9 +482,48 @@ const App: React.FC = () => {
   }, [students]);
 
   const rankMap = useMemo(() => {
-    const sortedByScore = [...results].sort((a, b) => b.score - a.score || a.student.id.localeCompare(b.student.id));
+    const getEffScore = (r: ScoringResult) => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+    const sorted = [...results].sort((a, b) => {
+      const diff = getEffScore(b) - getEffScore(a);
+      if (diff !== 0) return diff;
+      return a.student.id.localeCompare(b.student.id);
+    });
     const map = new Map<string, number>();
-    sortedByScore.forEach((r, idx) => map.set(r.student.id, idx + 1));
+    let currentRank = 1;
+    for (let i = 0; i < sorted.length; i++) {
+      if (i > 0 && getEffScore(sorted[i]) < getEffScore(sorted[i - 1])) {
+        currentRank = i + 1;
+      }
+      map.set(sorted[i].student.id, currentRank);
+    }
+    return map;
+  }, [results]);
+
+  const classRankMap = useMemo(() => {
+    const getEffScore = (r: ScoringResult) => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+    const map = new Map<string, number>();
+    const classGroups = new Map<string, ScoringResult[]>();
+    results.forEach(r => {
+      const cls = r.student.class || '';
+      if (!classGroups.has(cls)) classGroups.set(cls, []);
+      classGroups.get(cls)!.push(r);
+    });
+
+    classGroups.forEach((groupResults) => {
+      const sorted = [...groupResults].sort((a, b) => {
+        const diff = getEffScore(b) - getEffScore(a);
+        if (diff !== 0) return diff;
+        return a.student.id.localeCompare(b.student.id);
+      });
+      let currentRank = 1;
+      for (let i = 0; i < sorted.length; i++) {
+        if (i > 0 && getEffScore(sorted[i]) < getEffScore(sorted[i - 1])) {
+          currentRank = i + 1;
+        }
+        map.set(sorted[i].student.id, currentRank);
+      }
+    });
+
     return map;
   }, [results]);
 
@@ -495,7 +534,8 @@ const App: React.FC = () => {
       if (sbSortBy === 'score') {
         const rankA = rankMap.get(a.student.id) || 999;
         const rankB = rankMap.get(b.student.id) || 999;
-        return rankA - rankB;
+        if (rankA !== rankB) return rankA - rankB;
+        return a.student.id.localeCompare(b.student.id);
       }
       return a.student.id.localeCompare(b.student.id);
     });
@@ -642,8 +682,15 @@ const App: React.FC = () => {
 
   const finalSortedStandings = useMemo(() => {
     let data = filterClass ? results.filter(r => r.student.class === filterClass) : results;
-    if (sortBy === 'score') return data.sort((a, b) => (rankMap.get(a.student.id) || 0) - (rankMap.get(b.student.id) || 0));
-    return data.sort((a, b) => a.student.id.localeCompare(b.student.id));
+    if (sortBy === 'score') {
+      return [...data].sort((a, b) => {
+        const rankA = rankMap.get(a.student.id) || 0;
+        const rankB = rankMap.get(b.student.id) || 0;
+        if (rankA !== rankB) return rankA - rankB;
+        return a.student.id.localeCompare(b.student.id);
+      });
+    }
+    return [...data].sort((a, b) => a.student.id.localeCompare(b.student.id));
   }, [results, filterClass, sortBy, rankMap]);
 
   const standingsIsOnePage = useMemo(() => {
@@ -1050,7 +1097,7 @@ const App: React.FC = () => {
     const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
     const groups = Array.from(new Set(questions.map(q => q.group).filter(g => g !== ""))).sort();
     const competencies = (Object.keys(COMPETENCY_LABELS) as CompetencyType[]).filter(k => k !== 'none');
-    let header = "出席番号,クラス,氏名,合計点,正答率(%)";
+    let header = "全体順位,クラス順位,出席番号,クラス,氏名,合計点,正答率(%)";
     groups.forEach(g => header += `,大問${g}`);
     competencies.forEach(k => header += `,${COMPETENCY_LABELS[k]}`);
     header += "\n";
@@ -1075,7 +1122,10 @@ const App: React.FC = () => {
           }
         }
       }
-      let row = `${studentNumber},${r.student.class},${r.student.name},${r.score},${r.accuracy.toFixed(1)}`;
+      const overallRank = rankMap.get(r.student.id) || "";
+      const classRank = classRankMap.get(r.student.id) || "";
+      const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+      let row = `${overallRank},${classRank},${studentNumber},${r.student.class},${r.student.name},${effectiveScore},${r.accuracy.toFixed(1)}`;
       const isCorrectMap = evaluateStudentAnswers(questions, studentAns?.answers);
       groups.forEach(g => {
         let groupScore = 0;
@@ -1118,12 +1168,13 @@ const App: React.FC = () => {
         .compact-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
         .grade-row { display: flex; align-items: center; bg: white; margin-bottom: 6px; height: 52px; position: relative; overflow: hidden; cursor: pointer; transition: all 0.2s ease-out; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; }
         .grade-row:hover { border-color: #cbd5e1; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15,23,42,0.03); }
-        .grade-pos { width: 45px; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; display-font; background: #f8fafc; border-right: 1px solid #e2e8f0; margin-right: 4px; }
+        .grade-pos { width: 50px; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; display-font; background: #f8fafc; border-right: 1px solid #e2e8f0; }
         .grade-pos.top1 { color: #854d0e; background: #fef9c3; }
         .grade-pos.top2 { color: #334155; background: #f1f5f9; }
         .grade-pos.top3 { color: #7c2d12; background: #ffedd5; }
-        .grade-pts { width: 90px; text-align: right; padding-right: 24px; font-weight: 700; display-font; font-size: 16px; color: #1d4ed8; }
-        .grade-name-block { flex: 1; height: 100%; display: flex; align-items: center; padding: 0 20px; position: relative; overflow: hidden; }
+        .grade-class-pos { width: 54px; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f8fafc; border-right: 1px solid #e2e8f0; }
+        .grade-pts { width: 88px; text-align: right; padding-right: 16px; font-weight: 700; display-font; font-size: 15px; color: #1d4ed8; }
+        .grade-name-block { flex: 1; height: 100%; display: flex; align-items: center; padding: 0 16px; position: relative; overflow: hidden; }
         .grade-team-color { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
         .grade-driver { font-weight: 700; font-size: 14px; color: #1e293b; }
         .grade-team { font-weight: 600; font-size: 10px; color: #64748b; margin-left: auto; background: #f1f5f9; padding: 2px 8px; border-radius: 4px; }
@@ -1383,7 +1434,7 @@ const App: React.FC = () => {
               </div>
            </div>
            
-           <div id="pdf-render-zone" data-standings="pdf" style={{ position: 'absolute', left: '-9999px', top: '0', width: exportMode === 'standings' ? '210mm' : '190mm', backgroundColor: '#ffffff', zIndex: -1, pointerEvents: 'none' }}>{exportMode === 'standings' && <div id="pdf-page-standings" style={{ backgroundColor: '#ffffff', width: '210mm', margin: 0, padding: 0 }}><StandingsReport results={results} sessionTitle={sessionTitle} filterClass={filterClass} sortBy={sortBy} rankMap={rankMap} /></div>}
+           <div id="pdf-render-zone" data-standings="pdf" style={{ position: 'absolute', left: '-9999px', top: '0', width: exportMode === 'standings' ? '210mm' : '190mm', backgroundColor: '#ffffff', zIndex: -1, pointerEvents: 'none' }}>{exportMode === 'standings' && <div id="pdf-page-standings" style={{ backgroundColor: '#ffffff', width: '210mm', margin: 0, padding: 0 }}><StandingsReport results={results} sessionTitle={sessionTitle} filterClass={filterClass} sortBy={sortBy} rankMap={rankMap} classRankMap={classRankMap} /></div>}
               {exportMode !== 'standings' && resultsForPdf.map((r) => (
                 <div key={r.student.id} id={`pdf-page-${r.student.id}`} style={{ backgroundColor: '#ffffff', width: '190mm', margin: 0, padding: 0 }}>
                   <ResultReport result={getFullDetailResult(r)} sessionTitle={sessionTitle} />
@@ -1739,30 +1790,78 @@ const App: React.FC = () => {
             {standingsIsOnePage ? (
               // Simple layout for <= 15 items: render all together
               <div className="flex-1 flex flex-col overflow-hidden">
+                {/* Column header bar */}
+                <div className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 py-1.5 mb-1 bg-slate-100/70 border border-slate-200/80 rounded-lg shrink-0">
+                  <div className="w-[44px] text-center shrink-0">選択</div>
+                  <div className="w-[50px] text-center shrink-0">全体</div>
+                  <div className="w-[54px] text-center shrink-0">クラス</div>
+                  <div className="w-[88px] text-right pr-4 shrink-0">得点</div>
+                  <div className="flex-1 px-4">生徒氏名（出席番号・クラス）</div>
+                  <div className="w-[120px] text-center shrink-0">正答率</div>
+                </div>
+
                 <div className="flex-1 overflow-y-auto compact-scroll space-y-2 pr-1">
                   {finalSortedStandings.map((r) => {
-                    const absRank = rankMap.get(r.student.id) || 0;
+                    const absRank = rankMap.get(r.student.id) || 1;
+                    const classRank = classRankMap.get(r.student.id) || 1;
+                    const effectiveAccuracy = r.student.isMakeup 
+                      ? (r.totalPoints > 0 ? (Math.round(r.score * 0.8) / r.totalPoints) * 100 : 0)
+                      : r.accuracy;
                     return (
                       <div key={r.student.id} className="grade-row">
                         <div className="grade-checkbox-cell" onClick={() => toggleSelection(r.student.id)}>
                           <div className={`checkbox-custom mr-0 shrink-0 ${selectedIds.has(r.student.id) ? 'checked' : ''}`}></div>
                         </div>
-                        <div className={`grade-pos ${absRank === 1 ? 'top1' : absRank === 2 ? 'top2' : absRank === 3 ? 'top3' : 'text-slate-400'}`} onClick={() => { 
+                        <div 
+                          className={`grade-pos ${absRank === 1 ? 'top1' : absRank === 2 ? 'top2' : absRank === 3 ? 'top3' : 'text-slate-600'}`} 
+                          title="全体順位"
+                          onClick={() => { 
                             const idx = sidebarList.findIndex(res => res.student.id === r.student.id);
                             if (idx !== -1) setSelectedResultIndex(idx);
                             triggerLapChange(4); 
-                          }}>{absRank}</div>
-                        <div className="grade-pts">{r.score} 点</div>
+                          }}
+                        >
+                          <span className="text-[7.5px] font-extrabold text-slate-400 uppercase tracking-tighter leading-none mb-0.5">全体</span>
+                          <span className="text-sm font-black display-font leading-none">{absRank}</span>
+                        </div>
+                        <div 
+                          className="grade-class-pos cursor-pointer"
+                          title="クラス順位"
+                          onClick={() => { 
+                            const idx = sidebarList.findIndex(res => res.student.id === r.student.id);
+                            if (idx !== -1) setSelectedResultIndex(idx);
+                            triggerLapChange(4); 
+                          }}
+                        >
+                          <span className="text-[7.5px] font-extrabold text-indigo-500 uppercase tracking-tighter leading-none mb-0.5">クラス</span>
+                          <span className="text-xs font-black text-indigo-900 display-font leading-none">{classRank}位</span>
+                        </div>
+                        <div className="grade-pts">
+                          {r.student.isMakeup ? (
+                            <span title="追試 (80%換算)">
+                              <span className="line-through text-slate-300 text-xs mr-1">{r.score}</span>
+                              <span>{Math.round(r.score * 0.8)}</span> 点
+                            </span>
+                          ) : (
+                            <span>{r.score} 点</span>
+                          )}
+                        </div>
                         <div className="grade-name-block" onClick={() => { 
                             const idx = sidebarList.findIndex(res => res.student.id === r.student.id);
                             if (idx !== -1) setSelectedResultIndex(idx);
                             triggerLapChange(4); 
                           }}>
                            <div className="grade-team-color" style={{ backgroundColor: getClassColor(r.student.class) }}></div>
-                           <span className="grade-driver">{r.student.name}</span>
-                           <span className="grade-team">{r.student.class}</span>
+                           <div className="flex items-center space-x-2">
+                             <span className="text-xs font-mono text-slate-400 font-semibold">{getFormattedStudentNumber(r.student)}番</span>
+                             <span className="grade-driver">{r.student.name}</span>
+                             {r.student.isMakeup && (
+                               <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-1.5 py-0.5 rounded border border-amber-200">追試</span>
+                             )}
+                           </div>
+                           <span className="grade-team">{r.student.class || '未設定'}</span>
                         </div>
-                        <div className="grade-stat">{r.accuracy.toFixed(1)}%</div>
+                        <div className="grade-stat">{effectiveAccuracy.toFixed(1)}%</div>
                       </div>
                     );
                   })}
@@ -1863,33 +1962,83 @@ const App: React.FC = () => {
                   </div>
                 ) : (
                   // Individual student data tables for active page
-                  <div className="flex-1 overflow-y-auto compact-scroll space-y-2 pr-1">
-                    {standingsPages[standingsActivePage - 1]?.map((r) => {
-                      const absRank = rankMap.get(r.student.id) || 0;
-                      return (
-                        <div key={r.student.id} className="grade-row animate-[fadeIn_0.15s_ease-out]">
-                          <div className="grade-checkbox-cell" onClick={() => toggleSelection(r.student.id)}>
-                            <div className={`checkbox-custom mr-0 shrink-0 ${selectedIds.has(r.student.id) ? 'checked' : ''}`}></div>
+                  <div className="flex-1 flex flex-col overflow-hidden">
+                    {/* Column header bar */}
+                    <div className="flex items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 py-1.5 mb-1 bg-slate-100/70 border border-slate-200/80 rounded-lg shrink-0">
+                      <div className="w-[44px] text-center shrink-0">選択</div>
+                      <div className="w-[50px] text-center shrink-0">全体</div>
+                      <div className="w-[54px] text-center shrink-0">クラス</div>
+                      <div className="w-[88px] text-right pr-4 shrink-0">得点</div>
+                      <div className="flex-1 px-4">生徒氏名（出席番号・クラス）</div>
+                      <div className="w-[120px] text-center shrink-0">正答率</div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto compact-scroll space-y-2 pr-1">
+                      {standingsPages[standingsActivePage - 1]?.map((r) => {
+                        const absRank = rankMap.get(r.student.id) || 1;
+                        const classRank = classRankMap.get(r.student.id) || 1;
+                        const effectiveAccuracy = r.student.isMakeup 
+                          ? (r.totalPoints > 0 ? (Math.round(r.score * 0.8) / r.totalPoints) * 100 : 0)
+                          : r.accuracy;
+                        return (
+                          <div key={r.student.id} className="grade-row animate-[fadeIn_0.15s_ease-out]">
+                            <div className="grade-checkbox-cell" onClick={() => toggleSelection(r.student.id)}>
+                              <div className={`checkbox-custom mr-0 shrink-0 ${selectedIds.has(r.student.id) ? 'checked' : ''}`}></div>
+                            </div>
+                            <div 
+                              className={`grade-pos ${absRank === 1 ? 'top1' : absRank === 2 ? 'top2' : absRank === 3 ? 'top3' : 'text-slate-600'}`} 
+                              title="全体順位"
+                              onClick={() => { 
+                                const idx = sidebarList.findIndex(res => res.student.id === r.student.id);
+                                if (idx !== -1) setSelectedResultIndex(idx);
+                                triggerLapChange(4); 
+                              }}
+                            >
+                              <span className="text-[7.5px] font-extrabold text-slate-400 uppercase tracking-tighter leading-none mb-0.5">全体</span>
+                              <span className="text-sm font-black display-font leading-none">{absRank}</span>
+                            </div>
+                            <div 
+                              className="grade-class-pos cursor-pointer"
+                              title="クラス順位"
+                              onClick={() => { 
+                                const idx = sidebarList.findIndex(res => res.student.id === r.student.id);
+                                if (idx !== -1) setSelectedResultIndex(idx);
+                                triggerLapChange(4); 
+                              }}
+                            >
+                              <span className="text-[7.5px] font-extrabold text-indigo-500 uppercase tracking-tighter leading-none mb-0.5">クラス</span>
+                              <span className="text-xs font-black text-indigo-900 display-font leading-none">{classRank}位</span>
+                            </div>
+                            <div className="grade-pts">
+                              {r.student.isMakeup ? (
+                                <span title="追試 (80%換算)">
+                                  <span className="line-through text-slate-300 text-xs mr-1">{r.score}</span>
+                                  <span>{Math.round(r.score * 0.8)}</span> 点
+                                </span>
+                              ) : (
+                                <span>{r.score} 点</span>
+                              )}
+                            </div>
+                            <div className="grade-name-block" onClick={() => { 
+                                const idx = sidebarList.findIndex(res => res.student.id === r.student.id);
+                                if (idx !== -1) setSelectedResultIndex(idx);
+                                triggerLapChange(4); 
+                              }}>
+                               <div className="grade-team-color" style={{ backgroundColor: getClassColor(r.student.class) }}></div>
+                               <div className="flex items-center space-x-2">
+                                 <span className="text-xs font-mono text-slate-400 font-semibold">{getFormattedStudentNumber(r.student)}番</span>
+                                 <span className="grade-driver">{r.student.name}</span>
+                                 {r.student.isMakeup && (
+                                   <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-1.5 py-0.5 rounded border border-amber-200">追試</span>
+                                 )}
+                               </div>
+                               <span className="grade-team">{r.student.class || '未設定'}</span>
+                            </div>
+                            <div className="grade-stat">{effectiveAccuracy.toFixed(1)}%</div>
                           </div>
-                          <div className={`grade-pos ${absRank === 1 ? 'top1' : absRank === 2 ? 'top2' : absRank === 3 ? 'top3' : 'text-slate-400'}`} onClick={() => { 
-                              const idx = sidebarList.findIndex(res => res.student.id === r.student.id);
-                              if (idx !== -1) setSelectedResultIndex(idx);
-                              triggerLapChange(4); 
-                            }}>{absRank}</div>
-                          <div className="grade-pts">{r.score} 点</div>
-                          <div className="grade-name-block" onClick={() => { 
-                              const idx = sidebarList.findIndex(res => res.student.id === r.student.id);
-                              if (idx !== -1) setSelectedResultIndex(idx);
-                              triggerLapChange(4); 
-                            }}>
-                             <div className="grade-team-color" style={{ backgroundColor: getClassColor(r.student.class) }}></div>
-                             <span className="grade-driver">{r.student.name}</span>
-                             <span className="grade-team">{r.student.class}</span>
-                          </div>
-                          <div className="grade-stat">{r.accuracy.toFixed(1)}%</div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
