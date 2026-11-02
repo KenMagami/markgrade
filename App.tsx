@@ -1099,7 +1099,9 @@ const App: React.FC = () => {
     const competencies = (Object.keys(COMPETENCY_LABELS) as CompetencyType[]).filter(k => k !== 'none');
     let header = "全体順位,クラス順位,出席番号,クラス,氏名,合計点,正答率(%)";
     groups.forEach(g => header += `,大問${g}`);
-    competencies.forEach(k => header += `,${COMPETENCY_LABELS[k]}`);
+    competencies.forEach(k => {
+      header += `,${COMPETENCY_LABELS[k]},${COMPETENCY_LABELS[k]}正答率(%)`;
+    });
     header += "\n";
     let csv = header;
     results.forEach(r => {
@@ -1125,14 +1127,22 @@ const App: React.FC = () => {
       const overallRank = rankMap.get(r.student.id) || "";
       const classRank = classRankMap.get(r.student.id) || "";
       const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
-      let row = `${overallRank},${classRank},${studentNumber},${r.student.class},${r.student.name},${effectiveScore},${r.accuracy.toFixed(1)}`;
+      const effectiveAccuracy = r.student.isMakeup && r.totalPoints > 0
+        ? (effectiveScore / r.totalPoints) * 100
+        : r.accuracy;
+      let row = `${overallRank},${classRank},${studentNumber},${r.student.class},${r.student.name},${effectiveScore},${effectiveAccuracy.toFixed(1)}`;
       const isCorrectMap = evaluateStudentAnswers(questions, studentAns?.answers);
       groups.forEach(g => {
         let groupScore = 0;
         questions.filter(q => q.group === g).forEach(q => { if (isCorrectMap[q.number]) groupScore += q.point; });
         row += `,${groupScore}`;
       });
-      competencies.forEach(k => { row += `,${r.competencyResults[k]?.score || 0}`; });
+      competencies.forEach(k => {
+        const comp = r.competencyResults[k];
+        const compScore = r.student.isMakeup ? Math.round((comp?.score || 0) * 0.8) : (comp?.score || 0);
+        const compPct = comp && comp.total > 0 ? ((compScore / comp.total) * 100).toFixed(1) : (comp?.percentage || 0).toFixed(1);
+        row += `,${compScore},${compPct}`;
+      });
       csv += row + "\n";
     });
     const blob = new Blob([bom, csv], { type: 'text/csv;charset=utf-8' });
