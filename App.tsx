@@ -608,7 +608,7 @@ const App: React.FC = () => {
     return stats;
   }, [rawAnswers, questions]);
 
-  const overallAverage = useMemo(() => {
+  const { overallAverage, overallAverageAccuracy } = useMemo(() => {
     const activeResults = results.filter(r => {
       const ans = rawAnswers.find(a => a.studentId === r.student.id);
       if (!ans || !ans.answers) return false;
@@ -619,12 +619,25 @@ const App: React.FC = () => {
         return val !== undefined && val !== null && normalizeAnswer(val) !== "";
       });
     });
-    if (activeResults.length === 0) return 0;
-    return activeResults.reduce((acc, r) => acc + (r.student.isMakeup ? Math.round(r.score * 0.8) : r.score), 0) / activeResults.length;
+    if (activeResults.length === 0) return { overallAverage: 0, overallAverageAccuracy: 0 };
+    let totalScore = 0;
+    let totalAccuracy = 0;
+    activeResults.forEach(r => {
+      const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+      const effectiveAccuracy = r.student.isMakeup
+        ? (r.totalPoints > 0 ? (effectiveScore / r.totalPoints) * 100 : 0)
+        : r.accuracy;
+      totalScore += effectiveScore;
+      totalAccuracy += effectiveAccuracy;
+    });
+    return {
+      overallAverage: totalScore / activeResults.length,
+      overallAverageAccuracy: totalAccuracy / activeResults.length,
+    };
   }, [results, rawAnswers]);
 
   const classStats = useMemo(() => {
-    const stats: Record<string, { totalScore: number; count: number }> = {};
+    const stats: Record<string, { totalScore: number; totalAccuracy: number; count: number }> = {};
     const activeResults = results.filter(r => {
       const ans = rawAnswers.find(a => a.studentId === r.student.id);
       if (!ans || !ans.answers) return false;
@@ -637,8 +650,13 @@ const App: React.FC = () => {
     });
     activeResults.forEach(r => {
       const cls = r.student.class;
-      if (!stats[cls]) stats[cls] = { totalScore: 0, count: 0 };
-      stats[cls].totalScore += r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+      if (!stats[cls]) stats[cls] = { totalScore: 0, totalAccuracy: 0, count: 0 };
+      const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+      const effectiveAccuracy = r.student.isMakeup
+        ? (r.totalPoints > 0 ? (effectiveScore / r.totalPoints) * 100 : 0)
+        : r.accuracy;
+      stats[cls].totalScore += effectiveScore;
+      stats[cls].totalAccuracy += effectiveAccuracy;
       stats[cls].count += 1;
     });
     return stats;
@@ -1880,8 +1898,12 @@ const App: React.FC = () => {
                 {/* Key general stats summary metrics at bottom */}
                 <div className="mt-4 grid grid-cols-1 md:grid-cols-4 gap-4 shrink-0 no-print">
                    <div className="bg-white p-4 rounded-xl border border-slate-200 border-l-4 border-l-indigo-600 shadow-xs">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">全体平均点 (Average Score)</p>
-                      <p className="text-2xl font-bold display-font text-indigo-600">{overallAverage.toFixed(1)}</p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">全体平均点 / 平均正答率</p>
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <p className="text-2xl font-bold display-font text-indigo-600">{overallAverage.toFixed(1)}<span className="text-xs font-normal text-slate-400 ml-0.5">点</span></p>
+                        <span className="text-sm font-bold text-slate-300">/</span>
+                        <p className="text-lg font-bold display-font text-emerald-600">{overallAverageAccuracy.toFixed(1)}<span className="text-xs font-normal text-slate-400 ml-0.5">%</span></p>
+                      </div>
                    </div>
                    <div className="bg-white p-4 rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 shadow-xs">
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">受験総人数 (Total Candidates)</p>
@@ -1892,9 +1914,14 @@ const App: React.FC = () => {
                         {sortedClassNames.slice(0, 6).map(cls => (
                           <div key={cls} className="flex flex-col cursor-pointer hover:opacity-80 transition-all" onClick={() => setFilterClass(cls === filterClass ? null : cls)}>
                             <span className="text-[10px] font-bold text-slate-400">{cls} 平均</span>
-                            <span className="font-bold text-md mt-0.5" style={{ color: getClassColor(cls) }}>
-                              { classStats[cls] ? (classStats[cls].totalScore / classStats[cls].count).toFixed(1) : "0.0" }
-                            </span>
+                            <div className="flex items-baseline gap-1 mt-0.5">
+                              <span className="font-bold text-md" style={{ color: getClassColor(cls) }}>
+                                { classStats[cls] ? (classStats[cls].totalScore / classStats[cls].count).toFixed(1) : "0.0" }<span className="text-[10px] font-normal text-slate-400 ml-0.5">点</span>
+                              </span>
+                              <span className="text-xs font-bold text-emerald-600">
+                                ({ classStats[cls] ? (classStats[cls].totalAccuracy / classStats[cls].count).toFixed(1) : "0.0" }%)
+                              </span>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1911,8 +1938,11 @@ const App: React.FC = () => {
                      {/* Key academic stats */}
                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                         <div className="bg-white p-5 rounded-xl border border-slate-200 border-l-4 border-l-indigo-600 shadow-xs flex flex-col justify-between">
-                           <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">試験平均点</p>
-                           <p className="text-3xl font-bold display-font text-indigo-600 mt-2">{overallAverage.toFixed(1)} <span className="text-xs font-normal text-slate-400">点</span></p>
+                           <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">試験平均点 / 平均正答率</p>
+                           <div className="flex items-baseline flex-wrap gap-x-2 mt-2">
+                             <p className="text-3xl font-bold display-font text-indigo-600">{overallAverage.toFixed(1)} <span className="text-xs font-normal text-slate-400">点</span></p>
+                             <p className="text-lg font-bold display-font text-emerald-600">({overallAverageAccuracy.toFixed(1)}%)</p>
+                           </div>
                         </div>
                         <div className="bg-white p-5 rounded-xl border border-slate-200 border-l-4 border-l-slate-500 shadow-xs flex flex-col justify-between">
                            <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">試験対象人数</p>
@@ -1930,15 +1960,18 @@ const App: React.FC = () => {
 
                      {/* Class averages overview */}
                      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-                        <h3 className="text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-3.5"><i className="fa-solid fa-graduation-cap mr-1.5 text-indigo-500"></i>全クラス平均点</h3>
+                        <h3 className="text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-3.5"><i className="fa-solid fa-graduation-cap mr-1.5 text-indigo-500"></i>全クラス平均点・平均正答率</h3>
                         <div className="flex flex-wrap gap-2.5">
                           {sortedClassNames.map(cls => (
-                            <div key={cls} className="bg-slate-50 border border-slate-150 py-2.5 px-3 rounded-lg text-center shadow-xs shrink-0 flex-1 min-w-[70px]">
+                            <div key={cls} className="bg-slate-50 border border-slate-150 py-2.5 px-3 rounded-lg text-center shadow-xs shrink-0 flex-1 min-w-[90px]">
                               <p className="text-[9px] text-slate-500 font-extrabold truncate">{cls}</p>
                               <p className="text-base font-black display-font text-indigo-600 mt-1">
-                                { classStats[cls] ? (classStats[cls].totalScore / classStats[cls].count).toFixed(1) : "0.0" }点
+                                { classStats[cls] ? (classStats[cls].totalScore / classStats[cls].count).toFixed(1) : "0.0" }<span className="text-[10px] font-bold ml-0.5">点</span>
                               </p>
-                              <p className="text-[8px] text-slate-400 font-medium">({classStats[cls]?.count || 0}名)</p>
+                              <p className="text-xs font-bold display-font text-emerald-600 mt-0.5">
+                                { classStats[cls] ? (classStats[cls].totalAccuracy / classStats[cls].count).toFixed(1) : "0.0" }%
+                              </p>
+                              <p className="text-[8px] text-slate-400 font-medium mt-0.5">({classStats[cls]?.count || 0}名)</p>
                             </div>
                           ))}
                         </div>

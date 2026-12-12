@@ -84,11 +84,19 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
 
   // Statistics calculation
   const stats = useMemo(() => {
-    if (filteredResults.length === 0) return { avg: 0, max: 0, min: 0, total: 0 };
+    if (filteredResults.length === 0) return { avg: 0, avgAccuracy: 0, max: 0, min: 0, total: 0 };
     const scores = filteredResults.map(r => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score);
+    const accuracies = filteredResults.map(r => {
+      const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+      return r.student.isMakeup
+        ? (r.totalPoints > 0 ? (effectiveScore / r.totalPoints) * 100 : 0)
+        : r.accuracy;
+    });
     const sum = scores.reduce((a, b) => a + b, 0);
+    const accSum = accuracies.reduce((a, b) => a + b, 0);
     return {
       avg: sum / filteredResults.length,
+      avgAccuracy: accSum / filteredResults.length,
       max: Math.max(...scores),
       min: Math.min(...scores),
       total: filteredResults.length,
@@ -97,14 +105,18 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
 
   // Class performance
   const classPerformance = useMemo(() => {
-    const classMap: Record<string, { total: number; count: number; max: number; min: number }> = {};
+    const classMap: Record<string, { total: number; totalAccuracy: number; count: number; max: number; min: number }> = {};
     results.forEach(r => {
       const cls = r.student.class || '未設定';
       const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+      const effectiveAccuracy = r.student.isMakeup
+        ? (r.totalPoints > 0 ? (effectiveScore / r.totalPoints) * 100 : 0)
+        : r.accuracy;
       if (!classMap[cls]) {
-        classMap[cls] = { total: 0, count: 0, max: effectiveScore, min: effectiveScore };
+        classMap[cls] = { total: 0, totalAccuracy: 0, count: 0, max: effectiveScore, min: effectiveScore };
       }
       classMap[cls].total += effectiveScore;
+      classMap[cls].totalAccuracy += effectiveAccuracy;
       classMap[cls].count += 1;
       classMap[cls].max = Math.max(classMap[cls].max, effectiveScore);
       classMap[cls].min = Math.min(classMap[cls].min, effectiveScore);
@@ -112,6 +124,7 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
     return Object.entries(classMap).map(([name, val]) => ({
       name,
       avg: val.total / val.count,
+      avgAccuracy: val.totalAccuracy / val.count,
       max: val.max,
       min: val.min,
       count: val.count,
@@ -230,8 +243,9 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
               <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">全体試験統計</h3>
               <div className="grid grid-cols-4 gap-2">
                 <div className="bg-white border border-slate-100 p-2 rounded-lg text-center shadow-xs">
-                  <p className="text-[9px] text-slate-400 font-bold">平均点</p>
+                  <p className="text-[9px] text-slate-400 font-bold">平均点(率)</p>
                   <p className="text-sm font-black display-font text-indigo-600 mt-0.5">{stats.avg.toFixed(1)}</p>
+                  <p className="text-[9px] font-bold display-font text-emerald-600">{stats.avgAccuracy.toFixed(1)}%</p>
                 </div>
                 <div className="bg-white border border-slate-100 p-2 rounded-lg text-center shadow-xs">
                   <p className="text-[9px] text-slate-400 font-bold">受験者</p>
@@ -250,12 +264,13 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
 
             {/* Class distribution */}
             <div className="border border-slate-200/90 rounded-xl p-3.5 bg-slate-50/50">
-              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">クラス別平均点</h3>
+              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">クラス別平均点・正答率</h3>
               <div className="flex flex-wrap gap-2.5">
                 {classPerformance.map(cls => (
                   <div key={cls.name} className="bg-white border border-slate-100 py-1.5 px-2.5 rounded-lg text-center shadow-xs shrink-0 flex-1 min-w-[70px]">
                     <p className="text-[9px] text-slate-500 font-extrabold truncate">{cls.name}</p>
                     <p className="text-xs font-black display-font text-indigo-600 mt-0.5">{cls.avg.toFixed(1)}点</p>
+                    <p className="text-[9px] font-bold display-font text-emerald-600">{cls.avgAccuracy.toFixed(1)}%</p>
                     <p className="text-[8px] text-slate-400 font-medium">({cls.count}名)</p>
                   </div>
                 ))}
@@ -349,8 +364,11 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                 <h3 className="text-xs font-black text-slate-650 uppercase tracking-widest border-b border-slate-200 pb-1.5 mb-3">【1】学年試験基本統計</h3>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-white border border-slate-150 p-3 rounded-lg text-center shadow-xs">
-                    <p className="text-[10px] text-slate-500 font-bold">学年平均点</p>
-                    <p className="text-2xl font-black display-font text-indigo-600 mt-1">{stats.avg.toFixed(1)} <span className="text-xs font-normal text-slate-400">点</span></p>
+                    <p className="text-[10px] text-slate-500 font-bold">学年平均点 / 平均正答率</p>
+                    <p className="text-2xl font-black display-font text-indigo-600 mt-1">
+                      {stats.avg.toFixed(1)} <span className="text-xs font-normal text-slate-400">点</span>
+                      <span className="text-sm font-bold text-emerald-600 ml-1.5">({stats.avgAccuracy.toFixed(1)}%)</span>
+                    </p>
                   </div>
                   <div className="bg-white border border-slate-150 p-3 rounded-lg text-center shadow-xs">
                     <p className="text-[10px] text-slate-500 font-bold">受験実人員</p>
@@ -378,9 +396,10 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                           <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></span>
                           <span className="text-xs font-bold text-slate-700">{cls.name} クラス</span>
                         </div>
-                        <div className="flex space-x-3 text-right">
+                        <div className="flex items-baseline space-x-3 text-right">
                           <span className="text-slate-400 text-[10px] font-semibold">{cls.count}名</span>
                           <span className="text-xs font-black text-indigo-600 display-font">平均 {cls.avg.toFixed(1)}点</span>
+                          <span className="text-[11px] font-bold text-emerald-600 display-font">({cls.avgAccuracy.toFixed(1)}%)</span>
                         </div>
                       </div>
                     ))}
