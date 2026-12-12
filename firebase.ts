@@ -17,6 +17,7 @@ import {
   getDocs 
 } from 'firebase/firestore';
 import { ArchiveData } from './types';
+import { DEFAULT_REPORT_THEME } from './reportThemes';
 
 const firebaseConfig = {
   projectId: "ai-studio-applet-webapp-96401",
@@ -186,7 +187,8 @@ export async function getUserSessions(userId: string): Promise<ArchiveData[]> {
         students: data.students || [],
         rawAnswers: cleanedRawAnswers,
         isArchived: data.isArchived || false,
-        rangeSlots: data.rangeSlots || []
+        rangeSlots: data.rangeSlots || [],
+        reportTheme: data.reportTheme || DEFAULT_REPORT_THEME
       });
     });
     
@@ -231,6 +233,7 @@ export async function saveUserSession(userId: string, session: ArchiveData): Pro
     rawAnswers: serializedRawAnswers,
     isArchived: session.isArchived || false,
     rangeSlots: session.rangeSlots || [],
+    reportTheme: session.reportTheme || DEFAULT_REPORT_THEME,
     updatedAt: new Date().toISOString()
   };
 

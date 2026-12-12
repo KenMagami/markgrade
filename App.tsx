@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Student, Question, StudentAnswer, ScoringResult, ArchiveData, CompetencyType, COMPETENCY_LABELS, RangeSlot, normalizeAnswer, isAnswerCorrect, evaluateStudentAnswers } from './types';
+import { Student, Question, StudentAnswer, ScoringResult, ArchiveData, CompetencyType, COMPETENCY_LABELS, RangeSlot, ReportThemeConfig, normalizeAnswer, isAnswerCorrect, evaluateStudentAnswers } from './types';
 import { SetupForm } from './components/SetupForm';
 import { ResultReport } from './components/ResultReport';
 import { StandingsReport, getFormattedStudentNumber } from './components/StandingsReport';
+import { ReportThemeSelector } from './components/ReportThemeSelector';
+import { DEFAULT_REPORT_THEME, resolveReportTheme } from './reportThemes';
 import { 
   auth, 
   signInWithPopup, 
@@ -104,6 +106,8 @@ const App: React.FC = () => {
   const [tutorialHiddenForever, setTutorialHiddenForever] = useState(false);
   const [showSetupEntry, setShowSetupEntry] = useState(false);
   const [showArchiveView, setShowArchiveView] = useState(false);
+  const [reportTheme, setReportTheme] = useState<ReportThemeConfig>(DEFAULT_REPORT_THEME);
+  const [showThemePicker, setShowThemePicker] = useState(false);
   
   // Google Authentication and Access Control States
   const [user, setUser] = useState<User | null>(null);
@@ -220,6 +224,7 @@ const App: React.FC = () => {
     setSessionTitle("");
     setCurrentSessionId(null);
     setRangeSlots([]);
+    setReportTheme(DEFAULT_REPORT_THEME);
 
     const draftKey = getDraftKey();
     const draft = localStorage.getItem(draftKey);
@@ -233,6 +238,7 @@ const App: React.FC = () => {
         if (data.rawAnswers) setRawAnswers(data.rawAnswers);
         if (data.currentSessionId) setCurrentSessionId(data.currentSessionId);
         if (data.rangeSlots) setRangeSlots(data.rangeSlots);
+        if (data.reportTheme) setReportTheme(data.reportTheme);
       } catch (e) { console.error("Draft load failed", e); }
     }
 
@@ -291,6 +297,7 @@ const App: React.FC = () => {
     setCurrentSessionId(newId);
     setSelectedResultIndex(0);
     setRangeSlots([]);
+    setReportTheme(DEFAULT_REPORT_THEME);
     
     const newArchive: ArchiveData = {
       id: newId,
@@ -301,7 +308,8 @@ const App: React.FC = () => {
       students: [],
       rawAnswers: [],
       isArchived: false,
-      rangeSlots: []
+      rangeSlots: [],
+      reportTheme: DEFAULT_REPORT_THEME
     };
     
     try {
@@ -411,6 +419,8 @@ const App: React.FC = () => {
     setSessionTitle("");
     setCurrentSessionId(null);
     setRangeSlots([]);
+    setReportTheme(DEFAULT_REPORT_THEME);
+    setShowThemePicker(false);
     setShowSetupEntry(false);
     localStorage.removeItem(getDraftKey());
     setLap(1);
@@ -425,11 +435,11 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const draftKey = getDraftKey();
-    const draft = { students, questions, sessionTitle, lap, results, rawAnswers, currentSessionId, rangeSlots };
+    const draft = { students, questions, sessionTitle, lap, results, rawAnswers, currentSessionId, rangeSlots, reportTheme };
     try {
       localStorage.setItem(draftKey, JSON.stringify(draft));
     } catch (e) { localStorage.removeItem(draftKey); }
-  }, [students, questions, sessionTitle, lap, results, rawAnswers, currentSessionId, rangeSlots, getDraftKey]);
+  }, [students, questions, sessionTitle, lap, results, rawAnswers, currentSessionId, rangeSlots, reportTheme, getDraftKey]);
 
   // Auto-sync working draft states back to its entry in archives list
   useEffect(() => {
@@ -448,7 +458,8 @@ const App: React.FC = () => {
             JSON.stringify(current.questions) !== JSON.stringify(questions) ||
             JSON.stringify(current.rawAnswers) !== JSON.stringify(rawAnswers) ||
             JSON.stringify(current.results) !== JSON.stringify(results) ||
-            JSON.stringify(current.rangeSlots) !== JSON.stringify(rangeSlots)
+            JSON.stringify(current.rangeSlots) !== JSON.stringify(rangeSlots) ||
+            JSON.stringify(current.reportTheme) !== JSON.stringify(reportTheme)
           ) {
             const updated = {
               ...current,
@@ -457,7 +468,8 @@ const App: React.FC = () => {
               questions,
               rawAnswers,
               results,
-              rangeSlots
+              rangeSlots,
+              reportTheme
             };
             archiveList[index] = updated;
             localStorage.setItem(archivesKey, JSON.stringify(archiveList));
@@ -474,7 +486,7 @@ const App: React.FC = () => {
     } catch (e) {
       console.error("Auto-sync to archives failed", e);
     }
-  }, [currentSessionId, sessionTitle, students, questions, rawAnswers, results, rangeSlots, user, isAllowed, getArchivesKey]);
+  }, [currentSessionId, sessionTitle, students, questions, rawAnswers, results, rangeSlots, reportTheme, user, isAllowed, getArchivesKey]);
 
   const sortedClassNames = useMemo(() => {
     const classes = Array.from(new Set(students.map(s => s.class)));
@@ -830,7 +842,8 @@ const App: React.FC = () => {
       id, timestamp: new Date().toLocaleString(), name: finalTitle,
       results: archiveResults as any, questions, students, rawAnswers: currentRawAnswers,
       isArchived: false,
-      rangeSlots
+      rangeSlots,
+      reportTheme
     };
     try {
       const archivesKey = getArchivesKey();
@@ -860,7 +873,7 @@ const App: React.FC = () => {
     } catch (e) { alert("保存容量の上限に達しました。不要なログを削除してください。"); }
     if (!currentSessionId) setCurrentSessionId(id);
     return id;
-  }, [currentSessionId, questions, sessionTitle, students, rangeSlots, user, isAllowed, getArchivesKey]);
+  }, [currentSessionId, questions, sessionTitle, students, rangeSlots, reportTheme, user, isAllowed, getArchivesKey]);
 
   const handleResumeSession = (archive: ArchiveData) => {
     setStudents(archive.students);
@@ -870,6 +883,8 @@ const App: React.FC = () => {
     setCurrentSessionId(archive.id);
     setSelectedResultIndex(0);
     setRangeSlots(archive.rangeSlots || []);
+    setReportTheme(archive.reportTheme || DEFAULT_REPORT_THEME);
+    setShowThemePicker(false);
     
     // Automatically recalculate scores using normalized answers
     const recalculatedResults = (archive.rawAnswers && archive.rawAnswers.length > 0)
@@ -1465,7 +1480,7 @@ const App: React.FC = () => {
            <div id="pdf-render-zone" data-standings="pdf" style={{ position: 'absolute', left: '-9999px', top: '0', width: exportMode === 'standings' ? '210mm' : '190mm', backgroundColor: '#ffffff', zIndex: -1, pointerEvents: 'none' }}>{exportMode === 'standings' && <div id="pdf-page-standings" style={{ backgroundColor: '#ffffff', width: '210mm', margin: 0, padding: 0 }}><StandingsReport results={results} sessionTitle={sessionTitle} filterClass={filterClass} sortBy={sortBy} rankMap={rankMap} classRankMap={classRankMap} /></div>}
               {exportMode !== 'standings' && resultsForPdf.map((r) => (
                 <div key={r.student.id} id={`pdf-page-${r.student.id}`} style={{ backgroundColor: '#ffffff', width: '190mm', margin: 0, padding: 0 }}>
-                  <ResultReport result={getFullDetailResult(r)} sessionTitle={sessionTitle} />
+                  <ResultReport result={getFullDetailResult(r)} sessionTitle={sessionTitle} reportTheme={reportTheme} />
                 </div>
               ))}
            </div>
@@ -1584,13 +1599,21 @@ const App: React.FC = () => {
                        <span className="display-font text-sm font-semibold tracking-wide text-slate-500">アーカイブされたセッションはありません</span>
                      </div>
                    ) : (
-                     archives.filter(a => a.isArchived).map(archive => (
-                        <div key={archive.id} className="bg-white p-5 rounded-xl border border-slate-200 hover:border-amber-400 transition-all shadow-xs hover:shadow-md group relative">
+                     archives.filter(a => a.isArchived).map(archive => {
+                        const themeInfo = resolveReportTheme(archive.reportTheme);
+                        return (
+                        <div key={archive.id} className="bg-white p-5 rounded-xl border border-slate-200 hover:border-amber-400 transition-all shadow-xs hover:shadow-md group relative" style={{ borderLeftWidth: '4px', borderLeftColor: themeInfo.palette.swatch }}>
                           <div className="absolute top-4.5 right-4 flex space-x-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
                             <button onClick={(e) => handleRestoreSession(e, archive.id)} className="w-7 h-7 rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all flex items-center justify-center border border-amber-150" title="アクティブに復元"><i className="fa-solid fa-arrow-rotate-left text-xs"></i></button>
                             <button onClick={(e) => handleDeleteArchive(e, archive.id)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-rose-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150" title="完全に削除"><i className="fa-solid fa-trash text-xs"></i></button>
                           </div>
-                          <div className="text-[10px] font-medium text-slate-400 mb-1.5">{archive.timestamp}</div>
+                          <div className="flex items-center gap-2 mb-1.5">
+                            <span className="text-[10px] font-medium text-slate-400">{archive.timestamp}</span>
+                            <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-50 text-slate-500 border border-slate-200">
+                              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: themeInfo.palette.swatch }} />
+                              {themeInfo.palette.label}
+                            </span>
+                          </div>
                           <h4 className="text-base font-bold text-slate-800 uppercase mb-5 whitespace-normal break-words pr-16">{archive.name}</h4>
                           <div className="flex justify-between items-end border-t border-slate-50 pt-3.5">
                             <div>
@@ -1608,7 +1631,8 @@ const App: React.FC = () => {
                             </button>
                           </div>
                         </div>
-                     ))
+                        );
+                     })
                    )}
                 </div>
             </div>
@@ -1655,15 +1679,23 @@ const App: React.FC = () => {
                        <span className="display-font text-xs font-semibold text-slate-400 tracking-wide text-center">保存されたセッションはありません<br/><span className="text-[10px] text-slate-400 font-medium font-sans">（「新規セッション開始」をクリックすると、自動的に保存されます）</span></span>
                      </div>
                    ) : (
-                     archives.filter(a => !a.isArchived).map(archive => (
-                        <div key={archive.id} onClick={() => handleResumeSession(archive)} className="bg-white p-5 rounded-xl border border-slate-200 hover:border-indigo-400 transition-all cursor-pointer hover:-translate-y-0.5 shadow-xs hover:shadow-md group relative">
+                     archives.filter(a => !a.isArchived).map(archive => {
+                        const themeInfo = resolveReportTheme(archive.reportTheme);
+                        return (
+                        <div key={archive.id} onClick={() => handleResumeSession(archive)} className="bg-white p-5 rounded-xl border border-slate-200 hover:border-indigo-400 transition-all cursor-pointer hover:-translate-y-0.5 shadow-xs hover:shadow-md group relative" style={{ borderLeftWidth: '4px', borderLeftColor: themeInfo.palette.swatch }}>
                           <div className="absolute top-4.5 right-4 flex space-x-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
                             <button onClick={(e) => handleRenameArchive(e, archive.id, archive.name)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150 cursor-pointer" title="名称変更"><i className="fa-solid fa-pen text-xs"></i></button>
                              <button onClick={(e) => handleCopySession(e, archive.id)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-emerald-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150 cursor-pointer" title="コピー（複製）"><i className="fa-solid fa-copy text-xs"></i></button>
                              <button onClick={(e) => handleArchiveSession(e, archive.id)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-amber-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150 cursor-pointer" title="アーカイブに移す"><i className="fa-solid fa-box-archive text-xs"></i></button>
                             <button onClick={(e) => handleDeleteArchive(e, archive.id)} className="w-7 h-7 rounded bg-slate-50 text-slate-400 hover:text-rose-600 hover:bg-slate-100 transition-all flex items-center justify-center border border-slate-150 cursor-pointer" title="削除"><i className="fa-solid fa-trash text-xs"></i></button>
                           </div>
-                          <div className="text-[10px] font-medium text-slate-400 mb-1.5">{archive.timestamp}</div>
+                          <div className="flex items-center gap-2 mb-1.5 pr-28 flex-wrap">
+                            <span className="text-[10px] font-medium text-slate-400">{archive.timestamp}</span>
+                            <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-50 text-slate-600 border border-slate-200">
+                              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: themeInfo.palette.swatch }} />
+                              {themeInfo.palette.label}・{themeInfo.designMeta.label}
+                            </span>
+                          </div>
                           <h4 className="text-base font-bold text-slate-800 uppercase mb-5 whitespace-normal break-words pr-16 group-hover:text-indigo-600 transition-colors">{archive.name}</h4>
                           <div className="flex justify-between items-end border-t border-slate-50 pt-3.5">
                             <div>
@@ -1675,7 +1707,8 @@ const App: React.FC = () => {
                             </span>
                           </div>
                         </div>
-                     ))
+                        );
+                     })
                    )}
                 </div>
              </div>
@@ -1703,6 +1736,8 @@ const App: React.FC = () => {
                 onProcess={handleProcessAnswers} 
                 sessionTitle={sessionTitle} 
                 setSessionTitle={setSessionTitle} 
+                reportTheme={reportTheme}
+                setReportTheme={setReportTheme}
                 resetSession={resetAllState} 
               />
           </div>
@@ -1746,15 +1781,40 @@ const App: React.FC = () => {
             
             {/* Main report viewer */}
             <div className="flex-1 flex flex-col overflow-hidden">
-              <div className="flex justify-between items-center mb-4 no-print">
+              <div className="flex flex-wrap justify-between items-center gap-2 mb-3 no-print">
                 <div className="flex items-center space-x-3"><h2 className="text-lg font-bold text-slate-800">個別診断レポート詳細</h2></div>
-                <div className="flex items-center space-x-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const resolved = resolveReportTheme(reportTheme);
+                    return (
+                      <button
+                        onClick={() => setShowThemePicker(prev => !prev)}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center border transition-all cursor-pointer ${
+                          showThemePicker
+                            ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full mr-2 border border-white/40 shrink-0"
+                          style={{ backgroundColor: resolved.palette.swatch }}
+                        />
+                        <span>返却表デザイン ({resolved.palette.label}・{resolved.designMeta.label})</span>
+                        <i className={`fa-solid fa-chevron-${showThemePicker ? 'up' : 'down'} ml-2 text-[10px] opacity-75`}></i>
+                      </button>
+                    );
+                  })()}
                   <button onClick={() => triggerLapChange(2)} className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center transition-colors"><i className="fa-solid fa-sliders mr-1.5 text-slate-450"></i>設問基準を微修正</button>
                   <button onClick={() => triggerLapChange(5)} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold flex items-center shadow-md shadow-indigo-600/10 transition-all">全体成績統計ダッシュボードへ <i className="fa-solid fa-trophy ml-1.5"></i></button>
                 </div>
               </div>
+              {showThemePicker && (
+                <div className="mb-3 shrink-0 no-print animate-[fadeIn_0.2s_ease-out]">
+                  <ReportThemeSelector value={reportTheme} onChange={setReportTheme} />
+                </div>
+              )}
               <div className="flex-1 flex flex-col overflow-y-auto compact-scroll shadow-lg rounded-xl bg-white border border-slate-200">
-                 <ResultReport result={selectedFullResult} sessionTitle={sessionTitle} onToggleMakeup={handleToggleMakeup} />
+                 <ResultReport result={selectedFullResult} sessionTitle={sessionTitle} onToggleMakeup={handleToggleMakeup} reportTheme={reportTheme} />
               </div>
             </div>
           </div>

@@ -1,10 +1,12 @@
 import React from 'react';
-import { ScoringResult, COMPETENCY_LABELS, CompetencyType } from '../types';
+import { ScoringResult, COMPETENCY_LABELS, CompetencyType, ReportThemeConfig } from '../types';
+import { resolveReportTheme } from '../reportThemes';
 
 interface ResultReportProps {
   result: ScoringResult;
   sessionTitle?: string;
   onToggleMakeup?: (studentId: string) => void;
+  reportTheme?: ReportThemeConfig;
 }
 
 const StrikeText: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = "" }) => (
@@ -22,10 +24,11 @@ interface TableHeaderProps {
   pyHeader: string;
   fontSizeHeader: string;
   isCompact?: boolean;
+  borderColor?: string;
 }
 
-const TableHeader: React.FC<TableHeaderProps> = ({ pyHeader, fontSizeHeader, isCompact }) => (
-  <tr className="border-b-2 border-slate-200" style={{ backgroundColor: '#ffffff', pageBreakInside: 'avoid' }}>
+const TableHeader: React.FC<TableHeaderProps> = ({ pyHeader, fontSizeHeader, isCompact, borderColor = '#e2e8f0' }) => (
+  <tr className="border-b-2" style={{ backgroundColor: '#ffffff', borderColor, pageBreakInside: 'avoid' }}>
     <th className="font-semibold text-slate-500 display-font uppercase tracking-wider text-left" style={{ width: '16%', paddingTop: pyHeader, paddingBottom: pyHeader, fontSize: fontSizeHeader }}>No</th>
     <th className="font-semibold text-slate-500 display-font uppercase tracking-wider text-left" style={{ width: '11%', paddingTop: pyHeader, paddingBottom: pyHeader, fontSize: fontSizeHeader }}>{isCompact ? "配" : "配点"}</th>
     <th className="font-semibold text-slate-500 display-font uppercase tracking-wider text-left" style={{ width: '11%', paddingTop: pyHeader, paddingBottom: pyHeader, fontSize: fontSizeHeader }}>{isCompact ? "正" : "正解"}</th>
@@ -41,13 +44,14 @@ interface TableRowProps {
   pyTable: string;
   fontSizeMain: string;
   fontSizeSub: string;
+  accentColor?: string;
 }
 
-const TableRow: React.FC<TableRowProps> = ({ d, pyTable, fontSizeMain, fontSizeSub }) => (
+const TableRow: React.FC<TableRowProps> = ({ d, pyTable, fontSizeMain, fontSizeSub, accentColor = '#4f46e5' }) => (
   <tr className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors" style={{ backgroundColor: '#ffffff', pageBreakInside: 'avoid', lineHeight: '1.0' }}>
     <td className="font-bold text-slate-700 display-font text-left" style={{ paddingTop: pyTable, paddingBottom: pyTable, fontSize: fontSizeMain, lineHeight: '1.0' }}>Q{d.questionNumber.toString().padStart(2, '0')}</td>
     <td className="font-medium text-slate-400 text-left" style={{ paddingTop: pyTable, paddingBottom: pyTable, fontSize: fontSizeSub, lineHeight: '1.0' }}>{d.point}</td>
-    <td className="font-bold text-indigo-600 text-left" style={{ paddingTop: pyTable, paddingBottom: pyTable, fontSize: fontSizeMain, lineHeight: '1.0' }}>{d.correctAnswer}</td>
+    <td className="font-bold text-left" style={{ paddingTop: pyTable, paddingBottom: pyTable, fontSize: fontSizeMain, lineHeight: '1.0', color: accentColor }}>{d.correctAnswer}</td>
     <td className={`font-bold ${d.isCorrect ? 'text-slate-800' : 'text-rose-500 font-black'} text-left`} style={{ paddingTop: pyTable, paddingBottom: pyTable, fontSize: fontSizeMain, lineHeight: '1.0' }}>
       {d.studentAnswer || "-"}
     </td>
@@ -162,7 +166,10 @@ export const getScoreEvaluation = (accuracy: number) => {
   }
 };
 
-export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle, onToggleMakeup }) => {
+export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle, onToggleMakeup, reportTheme }) => {
+  const { config: themeConfig, palette } = resolveReportTheme(reportTheme);
+  const design = themeConfig.design;
+
   const competencyColors: Record<CompetencyType, string> = {
     none: 'text-slate-400',
     knowledge: 'text-indigo-600',
@@ -203,7 +210,6 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
   let fontSizeHeader = '10px';
   
   // Outer margin / paddings and gaps
-  let pHeader = 'p-8';
   let pContent = 'p-8';
   let mbStats = 'mb-8';
   let mbSpecs = 'mb-8';
@@ -222,7 +228,6 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
     fontSizeMain = '8px';
     fontSizeSub = '7.5px';
     fontSizeHeader = '8px';
-    pHeader = 'py-3 px-5';
     pContent = 'py-3 px-5';
     mbStats = 'mb-2';
     mbSpecs = 'mb-2';
@@ -240,7 +245,6 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
     fontSizeMain = '8.2px';
     fontSizeSub = '7px';
     fontSizeHeader = '8px';
-    pHeader = 'py-2 px-4';
     pContent = 'py-2 px-4';
     mbStats = 'mb-1.5';
     mbSpecs = 'mb-1.5';
@@ -258,7 +262,6 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
     fontSizeMain = '8.2px';
     fontSizeSub = '7px';
     fontSizeHeader = '8px';
-    pHeader = 'py-2 px-4';
     pContent = 'py-2 px-4';
     mbStats = 'mb-1.5';
     mbSpecs = 'mb-1.5';
@@ -270,6 +273,520 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
     cardPadding = 'p-1.5';
     compCardPadding = 'p-1.5';
   }
+
+  const getOuterContainerStyle = (isTwoPageMode: boolean): React.CSSProperties => {
+    const base: React.CSSProperties = {
+      height: '276mm',
+      maxHeight: '276mm',
+      overflow: 'hidden',
+      boxSizing: 'border-box',
+      display: 'flex',
+      flexDirection: 'column',
+      backgroundColor: '#ffffff',
+      WebkitPrintColorAdjust: 'exact',
+    };
+
+    if (design === 'classic') {
+      return {
+        ...base,
+        borderBottom: `8px solid ${palette.primary}`,
+        padding: isTwoPageMode ? '10px' : '0',
+      };
+    }
+    if (design === 'clean') {
+      return {
+        ...base,
+        borderTop: `10px solid ${palette.primary}`,
+        borderBottom: `4px solid ${palette.primary}`,
+        padding: isTwoPageMode ? '10px' : '0',
+      };
+    }
+    if (design === 'ribbon') {
+      return {
+        ...base,
+        borderTop: `4px solid ${palette.primary}`,
+        borderBottom: `8px solid ${palette.headerBg}`,
+        padding: isTwoPageMode ? '10px' : '0',
+      };
+    }
+    // academic
+    return {
+      ...base,
+      border: `4px double ${palette.primaryDark}`,
+      padding: isTwoPageMode ? '10px' : '4px',
+    };
+  };
+
+  const renderReportHeader = (pageLabel?: string, isCompactHeader: boolean = false) => {
+    const fullTitle = (sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "");
+    const titleSizeClass =
+      fullTitle.length > 50
+        ? 'text-[12px] leading-tight'
+        : fullTitle.length > 30
+        ? 'text-sm sm:text-base leading-snug'
+        : 'text-base sm:text-lg md:text-xl';
+
+    const padY = isCompactHeader ? '16px' : '26px';
+
+    if (design === 'clean') {
+      return (
+        <div
+          className="flex flex-col gap-2.5 shrink-0 avoid-break"
+          style={{
+            backgroundColor: palette.primaryLight,
+            borderBottom: `2px solid ${palette.primary}`,
+            paddingTop: padY,
+            paddingBottom: padY,
+            paddingLeft: '20px',
+            paddingRight: '20px',
+          }}
+        >
+          <div className="w-full flex justify-between items-center gap-4">
+            <div className="flex-1 min-w-0">
+              <div className="text-[9px] font-black uppercase tracking-widest mb-0.5" style={{ color: palette.accentText }}>
+                ASSESSMENT RESULT SHEET
+              </div>
+              <div className={`font-black tracking-wider display-font break-words ${titleSizeClass}`} style={{ color: palette.headerBg }}>
+                {fullTitle}
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className={`display-font text-xs sm:text-sm font-black tracking-widest px-5 py-2 rounded-md border-2 shadow-xs ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
+                {evalInfo.badgeText}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2.5 gap-3" style={{ borderTop: `1px solid ${palette.primaryBorder}` }}>
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="px-3.5 py-1.5 font-black text-sm rounded-md display-font tracking-wide shrink-0"
+                style={{ backgroundColor: '#ffffff', color: palette.primaryDark, border: `2px solid ${palette.primary}` }}
+              >
+                {formatClassAndNumber(result.student)}
+              </div>
+              <div className="flex flex-col justify-center min-w-0 leading-tight">
+                {result.student.furigana && (
+                  <span className="text-[10px] font-bold tracking-wider truncate mb-0.5" style={{ color: '#64748b' }}>
+                    {result.student.furigana}
+                  </span>
+                )}
+                <h2 className="text-xl md:text-2xl font-black mb-0 tracking-tight display-font truncate" style={{ color: '#0f172a' }}>
+                  {result.student.name}
+                </h2>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {onToggleMakeup && (
+                <label className="no-print flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-colors" style={{ backgroundColor: '#ffffff', border: `1px solid ${palette.primaryBorder}`, color: '#334155' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!result.student.isMakeup}
+                    onChange={() => onToggleMakeup(result.student.id)}
+                    className="w-3.5 h-3.5 cursor-pointer"
+                    style={{ accentColor: palette.primary }}
+                  />
+                  <span>追試験 (80%)</span>
+                </label>
+              )}
+              {pageLabel && (
+                <div className="font-extrabold text-[10.5px] tracking-widest uppercase" style={{ color: palette.primaryDark }}>
+                  {pageLabel}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (design === 'ribbon') {
+      return (
+        <div
+          className="flex flex-col gap-2.5 shrink-0 avoid-break rounded-t-sm"
+          style={{
+            background: `linear-gradient(135deg, ${palette.headerBg} 0%, ${palette.primary} 100%)`,
+            paddingTop: isCompactHeader ? '12px' : '20px',
+            paddingBottom: isCompactHeader ? '12px' : '20px',
+            paddingLeft: '20px',
+            paddingRight: '20px',
+          }}
+        >
+          <div className="w-full flex justify-between items-center gap-4">
+            <div className="flex-1 min-w-0">
+              <div className="inline-block text-[8.5px] font-black uppercase tracking-widest px-2 py-0.5 mb-1" style={{ backgroundColor: 'rgba(255,255,255,0.18)', borderLeft: '3px solid #ffffff', color: '#ffffff', borderRadius: '2px' }}>
+                成績返却レポート
+              </div>
+              <div className={`text-white font-black tracking-wider display-font break-words ${titleSizeClass}`} style={{ color: '#ffffff' }}>
+                {fullTitle}
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className={`display-font text-xs sm:text-sm font-black tracking-widest px-5 py-2 rounded-lg border-2 shadow-sm ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
+                {evalInfo.badgeText}
+              </div>
+            </div>
+          </div>
+
+          {/* White nameplate card */}
+          <div
+            className="flex items-center justify-between gap-3 rounded-lg shadow-sm"
+            style={{
+              backgroundColor: '#ffffff',
+              padding: isCompactHeader ? '6px 12px' : '9px 14px',
+            }}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="px-3.5 py-1 font-black text-sm rounded-md display-font tracking-wide shrink-0"
+                style={{ backgroundColor: palette.primary, color: '#ffffff' }}
+              >
+                {formatClassAndNumber(result.student)}
+              </div>
+              <div className="flex flex-col justify-center min-w-0 leading-tight">
+                {result.student.furigana && (
+                  <span className="text-[10px] font-bold tracking-wider truncate mb-0.5" style={{ color: '#64748b' }}>
+                    {result.student.furigana}
+                  </span>
+                )}
+                <h2 className="text-lg md:text-xl font-black mb-0 tracking-tight display-font truncate" style={{ color: '#0f172a' }}>
+                  {result.student.name}
+                </h2>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {onToggleMakeup && (
+                <label className="no-print flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-colors" style={{ backgroundColor: palette.primaryLight, border: `1px solid ${palette.primaryBorder}`, color: palette.primaryDark }}>
+                  <input
+                    type="checkbox"
+                    checked={!!result.student.isMakeup}
+                    onChange={() => onToggleMakeup(result.student.id)}
+                    className="w-3.5 h-3.5 cursor-pointer"
+                    style={{ accentColor: palette.primary }}
+                  />
+                  <span>追試験 (80%)</span>
+                </label>
+              )}
+              {pageLabel && (
+                <div className="font-extrabold text-[10.5px] tracking-widest uppercase" style={{ color: palette.primaryDark }}>
+                  {pageLabel}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (design === 'academic') {
+      return (
+        <div
+          className="flex flex-col gap-2.5 shrink-0 avoid-break"
+          style={{
+            backgroundColor: '#ffffff',
+            borderBottom: `3px double ${palette.primaryDark}`,
+            paddingTop: isCompactHeader ? '12px' : '20px',
+            paddingBottom: isCompactHeader ? '12px' : '18px',
+            paddingLeft: '20px',
+            paddingRight: '20px',
+          }}
+        >
+          <div className="w-full flex justify-between items-center gap-4">
+            <div className="flex-1 min-w-0">
+              <div className="text-[9px] font-bold uppercase tracking-[0.2em] mb-0.5" style={{ color: palette.accentText }}>
+                OFFICIAL ACADEMIC RECORD • 成績通知票
+              </div>
+              <div className={`font-black tracking-wider display-font break-words ${titleSizeClass}`} style={{ color: '#0f172a' }}>
+                {fullTitle}
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className={`display-font text-xs sm:text-sm font-black tracking-widest px-5 py-2 rounded-xs border-2 ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
+                {evalInfo.badgeText}
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="flex items-center justify-between gap-3"
+            style={{
+              backgroundColor: palette.primaryLight,
+              border: `1px solid ${palette.primaryBorder}`,
+              borderLeft: `5px solid ${palette.primaryDark}`,
+              padding: isCompactHeader ? '6px 10px' : '8px 14px',
+              borderRadius: '2px',
+            }}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="px-3.5 py-1 font-black text-sm display-font tracking-wide shrink-0"
+                style={{ backgroundColor: palette.headerBg, color: '#ffffff', borderRadius: '2px' }}
+              >
+                {formatClassAndNumber(result.student)}
+              </div>
+              <div className="flex flex-col justify-center min-w-0 leading-tight">
+                {result.student.furigana && (
+                  <span className="text-[10px] font-bold tracking-wider truncate mb-0.5" style={{ color: '#475569' }}>
+                    {result.student.furigana}
+                  </span>
+                )}
+                <h2 className="text-lg md:text-xl font-black mb-0 tracking-tight display-font truncate" style={{ color: '#0f172a' }}>
+                  {result.student.name}
+                </h2>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {onToggleMakeup && (
+                <label className="no-print flex items-center space-x-1.5 px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors" style={{ backgroundColor: '#ffffff', border: `1px solid ${palette.primaryDark}`, color: '#0f172a', borderRadius: '2px' }}>
+                  <input
+                    type="checkbox"
+                    checked={!!result.student.isMakeup}
+                    onChange={() => onToggleMakeup(result.student.id)}
+                    className="w-3.5 h-3.5 cursor-pointer"
+                    style={{ accentColor: palette.primaryDark }}
+                  />
+                  <span>追試験 (80%)</span>
+                </label>
+              )}
+              {pageLabel && (
+                <div className="font-extrabold text-[10.5px] tracking-widest uppercase" style={{ color: palette.primaryDark }}>
+                  {pageLabel}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Default: classic
+    return (
+      <div
+        className="flex flex-col gap-3 shrink-0 rounded-t-sm avoid-break"
+        style={{
+          backgroundColor: palette.headerBg,
+          paddingTop: isCompactHeader ? '18px' : '32px',
+          paddingBottom: isCompactHeader ? '18px' : '32px',
+          paddingLeft: '20px',
+          paddingRight: '20px',
+        }}
+      >
+        <div className="w-full flex justify-between items-center gap-4">
+          <div className="flex-1 min-w-0">
+            <div className={`text-white font-black tracking-wider display-font break-words ${titleSizeClass}`} style={{ color: '#ffffff' }}>
+              {fullTitle}
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <div className={`display-font text-xs sm:text-sm font-black tracking-widest px-5 py-2.5 rounded-md border-2 shadow-sm ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
+              {evalInfo.badgeText}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between pt-3 gap-3" style={{ borderTop: '1px solid rgba(255,255,255,0.14)' }}>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="text-white px-3.5 py-1.5 font-black text-sm rounded-md display-font tracking-wide shrink-0" style={{ backgroundColor: palette.primary, color: '#ffffff' }}>
+              {formatClassAndNumber(result.student)}
+            </div>
+            <div className="flex flex-col justify-center min-w-0 leading-tight">
+              {result.student.furigana && (
+                <span className="text-[10px] text-slate-300 font-bold tracking-wider truncate mb-0.5" style={{ color: '#cbd5e1' }}>
+                  {result.student.furigana}
+                </span>
+              )}
+              <h2 className="text-xl md:text-2xl font-black text-white mb-0 tracking-tight display-font truncate animate-fade-in" style={{ color: '#ffffff' }}>
+                {result.student.name}
+              </h2>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            {onToggleMakeup && (
+              <label className="no-print flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg text-white text-xs font-bold cursor-pointer transition-colors shrink-0">
+                <input
+                  type="checkbox"
+                  checked={!!result.student.isMakeup}
+                  onChange={() => onToggleMakeup(result.student.id)}
+                  className="w-4 h-4 cursor-pointer"
+                  style={{ accentColor: palette.primary }}
+                />
+                <span>追試験 (80%)</span>
+              </label>
+            )}
+            {pageLabel && (
+              <div className="font-extrabold text-[10.5px] tracking-widest uppercase" style={{ color: palette.headerSubText }}>
+                {pageLabel}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderStatsCards = (isTwoPageCompact: boolean) => {
+    const statItems = [
+      {
+        label: '総合得点',
+        val: result.student.isMakeup ? (
+          <span>
+            <StrikeText className="text-slate-400 mr-1">{result.score}</StrikeText>
+            <span className="text-emerald-600 font-bold">→ {Math.round(result.score * 0.8)}</span>
+            <span className="text-slate-400 text-[10px] ml-1">/ {result.totalPoints}</span>
+          </span>
+        ) : (
+          `${result.score} / ${result.totalPoints}`
+        ),
+        sub: 'SCORE',
+        color: '#0f172a',
+      },
+      {
+        label: '正答率',
+        val: result.student.isMakeup ? (
+          <span>
+            <StrikeText className="text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</StrikeText>
+            <span className="font-bold" style={{ color: palette.accentText }}>→ {((Math.round(result.score * 0.8) / result.totalPoints) * 100).toFixed(1)}%</span>
+          </span>
+        ) : (
+          `${result.accuracy.toFixed(1)}%`
+        ),
+        sub: 'ACCURACY',
+        color: palette.accentText,
+      },
+      {
+        label: '正解問題数',
+        val: `${result.details.filter(d => d.isCorrect).length}`,
+        sub: `OF ${result.details.length} ITEMS`,
+        color: '#0f172a',
+      },
+      {
+        label: isTwoPageCompact ? '平均正答率' : 'テスト平均正答率',
+        val: `${(result.details.length > 0 ? result.details.reduce((acc, d) => acc + (d.overallAccuracy || 0), 0) / result.details.length : 0).toFixed(1)}%`,
+        sub: 'AVERAGE',
+        color: '#94a3b8',
+      },
+    ];
+
+    if (design === 'academic') {
+      return (
+        <div
+          className={`grid grid-cols-4 ${isTwoPageCompact ? 'mb-3.5' : mbStats} avoid-break overflow-hidden`}
+          style={{
+            border: `1.5px solid ${palette.primaryDark}`,
+            backgroundColor: '#ffffff',
+            borderRadius: '2px',
+          }}
+        >
+          {statItems.map((stat, i) => (
+            <div
+              key={i}
+              className={`${isTwoPageCompact ? 'py-2 px-3' : cardPadding} flex flex-col justify-between`}
+              style={{
+                backgroundColor: i === 1 ? palette.primaryLight : '#ffffff',
+                borderRight: i < 3 ? `1px solid ${palette.primaryBorder}` : 'none',
+              }}
+            >
+              <div className="flex items-baseline justify-between gap-1 w-full overflow-hidden mb-1">
+                <span className="text-[9px] font-bold uppercase tracking-tight truncate shrink-0" style={{ color: '#475569' }}>{stat.label}</span>
+                <span className="text-[7.5px] font-black uppercase tracking-wider truncate" style={{ color: '#94a3b8' }}>{stat.sub}</span>
+              </div>
+              <div className="display-font font-black text-sm sm:text-base leading-snug" style={{ color: stat.color }}>{stat.val}</div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    const cardBoxStyle = (): React.CSSProperties => {
+      if (design === 'clean') {
+        return {
+          backgroundColor: '#ffffff',
+          border: `1px solid ${palette.primaryBorder}`,
+          borderTop: `3px solid ${palette.primary}`,
+          borderRadius: '6px',
+        };
+      }
+      if (design === 'ribbon') {
+        return {
+          backgroundColor: palette.primaryLight,
+          border: `1px solid ${palette.primaryBorder}`,
+          borderBottom: `3px solid ${palette.primary}`,
+          borderRadius: '10px',
+        };
+      }
+      // classic
+      return {
+        backgroundColor: '#f8fafc',
+        borderLeft: `4px solid ${palette.primary}`,
+        borderRadius: '0 6px 6px 0',
+      };
+    };
+
+    return (
+      <div className={`grid grid-cols-4 ${isTwoPageCompact ? 'gap-3.5 mb-3.5' : `gap-4 ${mbStats}`} avoid-break`} style={{ backgroundColor: '#ffffff' }}>
+        {statItems.map((stat, i) => (
+          <div key={i} className={`${isTwoPageCompact ? 'py-2.5 px-3' : cardPadding} shadow-xs flex flex-col justify-between`} style={cardBoxStyle()}>
+            <div className="flex items-baseline justify-between gap-1 w-full overflow-hidden mb-1">
+              <span className="text-[9.5px] font-bold uppercase tracking-tight truncate shrink-0" style={{ color: '#475569' }}>{stat.label}</span>
+              <span className="text-[7.5px] font-black uppercase tracking-wider truncate" style={{ color: '#94a3b8' }}>{stat.sub}</span>
+            </div>
+            <div className="display-font font-black text-sm sm:text-base leading-snug" style={{ color: stat.color }}>{stat.val}</div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderSectionTitle = (title: string, compactSpacing: boolean) => {
+    if (design === 'ribbon') {
+      return (
+        <div className={`flex items-center space-x-3 ${compactSpacing ? 'mb-2 pb-1' : mbTableTitle} avoid-break`}>
+          <span
+            className="display-font font-bold text-[9.5px] uppercase tracking-widest px-2.5 py-0.5 rounded"
+            style={{ backgroundColor: palette.primaryLight, color: palette.primaryDark }}
+          >
+            {title}
+          </span>
+          <div className="flex-1 h-px" style={{ backgroundColor: palette.primaryBorder }}></div>
+        </div>
+      );
+    }
+    if (design === 'academic') {
+      return (
+        <div className={`flex items-center space-x-3 ${compactSpacing ? 'mb-2 pb-1' : mbTableTitle} avoid-break`} style={{ borderBottom: `2px solid ${palette.primaryDark}` }}>
+          <span className="display-font font-bold text-[10px] uppercase tracking-widest" style={{ color: palette.primaryDark }}>{title}</span>
+          <div className="flex-1 h-px" style={{ backgroundColor: 'transparent' }}></div>
+        </div>
+      );
+    }
+    return (
+      <div className={`flex items-center space-x-3 border-b ${compactSpacing ? 'mb-2 pb-1' : mbTableTitle} avoid-break`} style={{ borderColor: palette.primaryBorder }}>
+        <span className="display-font font-semibold text-[9.5px] uppercase tracking-widest" style={{ color: '#94a3b8' }}>{title}</span>
+        <div className="flex-1 h-px" style={{ backgroundColor: '#f1f5f9' }}></div>
+      </div>
+    );
+  };
+
+  const renderFooter = (badgeText: string) => {
+    const isTinted = design !== 'classic';
+    return (
+      <div className="flex justify-between items-end pt-3 border-t border-slate-100 mt-4 shrink-0 avoid-break" style={{ backgroundColor: '#ffffff', borderColor: isTinted ? palette.primaryBorder : '#f1f5f9' }}>
+        <div className="text-[8px] text-slate-400 font-semibold uppercase tracking-wider" style={{ color: '#94a3b8' }}>
+          Report issued by MarkGrade System • Accurate Grading Logs
+        </div>
+        <div
+          className="px-3 py-1 rounded-sm display-font font-bold text-[9px] uppercase tracking-wide border"
+          style={
+            isTinted
+              ? { backgroundColor: palette.primaryLight, color: palette.primaryDark, borderColor: palette.primaryBorder }
+              : { backgroundColor: '#f1f5f9', color: '#475569', borderColor: '#e2e8f0' }
+          }
+        >
+          {badgeText}
+        </div>
+      </div>
+    );
+  };
 
   // Determine items per column
   const itemsPerCol = Math.ceil(details.length / colCount);
@@ -313,120 +830,11 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
         `}</style>
 
         {/* PAGE 1: FRONT (1-100) */}
-        <div 
-          style={{
-            height: '276mm',
-            maxHeight: '276mm',
-            overflow: 'hidden',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            backgroundColor: '#ffffff',
-            borderBottom: '8px solid #4f46e5',
-            padding: '10px'
-          }}
-          className="bg-white border-b-8 border-indigo-600 Page1"
-        >
-          {/* Header - Academic Elegance */}
-          <div className="bg-[#0f172a] flex flex-col gap-3 shrink-0 rounded-t-sm" style={{ backgroundColor: '#0f172a', paddingTop: '36px', paddingBottom: '36px', paddingLeft: '20px', paddingRight: '20px' }}>
-             {/* Title row */}
-             <div className="w-full flex justify-between items-center gap-4">
-                <div className="flex-1 min-w-0">
-                   <div 
-                     className={`text-white font-black tracking-wider display-font break-words ${
-                       ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 50 ? 'text-[12px] leading-tight' : ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
-                     }`} 
-                     style={{ color: '#ffffff' }}
-                   >
-                      {sessionTitle || "ASSESSMENT REPORT"}{result.student.isMakeup ? "（追試）" : ""}
-                   </div>
-                </div>
-                <div className="text-right shrink-0">
-                   <div className={`display-font text-xs sm:text-sm font-black tracking-widest px-5 py-2.5 rounded-md border-2 shadow-sm ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
-                     {evalInfo.badgeText}
-                   </div>
-                </div>
-             </div>
-             
-             {/* Student details row (Below Title) */}
-             <div className="flex items-center justify-between border-t border-slate-800/80 pt-3 gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                   <div className="bg-indigo-600 text-white px-3.5 py-1.5 font-black text-sm rounded-md display-font tracking-wide shrink-0" style={{ backgroundColor: '#4f46e5', color: '#ffffff' }}>
-                      {formatClassAndNumber(result.student)}
-                   </div>
-                   <div className="flex flex-col justify-center min-w-0 leading-tight">
-                      {result.student.furigana && (
-                        <span className="text-[10px] text-slate-300 font-bold tracking-wider truncate mb-0.5" style={{ color: '#cbd5e1' }}>
-                           {result.student.furigana}
-                        </span>
-                      )}
-                      <h2 className="text-xl md:text-2xl font-black text-white mb-0 tracking-tight display-font truncate animate-fade-in" style={{ color: '#ffffff' }}>
-                         {result.student.name}
-                      </h2>
-                   </div>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                   {onToggleMakeup && (
-                     <label className="no-print flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 rounded text-white text-[10px] font-bold cursor-pointer transition-colors">
-                       <input 
-                         type="checkbox" 
-                         checked={!!result.student.isMakeup} 
-                         onChange={() => onToggleMakeup(result.student.id)} 
-                         className="accent-indigo-500 w-3.5 h-3.5 cursor-pointer"
-                       />
-                       <span>追試験 (80%)</span>
-                     </label>
-                   )}
-                   <div className="text-indigo-400 font-extrabold text-[10.5px] tracking-widest uppercase" style={{ color: '#818cf8' }}>
-                      表面 (1〜100問)
-                   </div>
-                </div>
-             </div>
-          </div>
+        <div style={getOuterContainerStyle(true)} className="bg-white Page1">
+          {renderReportHeader('表面 (1〜100問)', true)}
 
           <div className="flex-1 flex flex-col justify-between pt-4 bg-white" style={{ backgroundColor: '#ffffff' }}>
-            {/* Statistics Cards */}
-            <div className="grid grid-cols-4 gap-3.5 mb-3.5" style={{ backgroundColor: '#ffffff' }}>
-               {[
-                 { 
-                   label: '総合得点', 
-                   val: result.student.isMakeup ? (
-                     <span>
-                       <StrikeText className="text-slate-400 mr-1">{result.score}</StrikeText>
-                       <span className="text-emerald-600 font-bold">→ {Math.round(result.score * 0.8)}</span>
-                       <span className="text-slate-400 text-[10px] ml-1">/ {result.totalPoints}</span>
-                     </span>
-                   ) : (
-                     `${result.score} / ${result.totalPoints}`
-                   ), 
-                   sub: 'SCORE', 
-                   color: 'text-slate-900' 
-                 },
-                 { 
-                   label: '正答率', 
-                   val: result.student.isMakeup ? (
-                     <span>
-                       <StrikeText className="text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</StrikeText>
-                       <span className="text-indigo-600 font-bold">→ {((Math.round(result.score * 0.8) / result.totalPoints) * 100).toFixed(1)}%</span>
-                     </span>
-                   ) : (
-                     `${result.accuracy.toFixed(1)}%`
-                   ), 
-                   sub: 'ACCURACY', 
-                   color: 'text-indigo-600' 
-                 },
-                 { label: '正解問題数', val: `${result.details.filter(d => d.isCorrect).length}`, sub: `OF ${result.details.length} ITEMS`, color: 'text-slate-900' },
-                 { label: '平均正答率', val: `${(result.details.reduce((acc, d) => acc + (d.overallAccuracy || 0), 0) / result.details.length).toFixed(1)}%`, sub: 'AVERAGE', color: 'text-slate-400' }
-               ].map((stat, i) => (
-                 <div key={i} className="py-2.5 px-3 border-l-4 border-indigo-600 bg-slate-50/80 rounded-r shadow-xs text-xs flex flex-col justify-between" style={{ backgroundColor: '#f8fafc' }}>
-                    <div className="flex items-baseline justify-between gap-1 w-full overflow-hidden mb-1.5">
-                       <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight truncate shrink-0" style={{ color: '#475569' }}>{stat.label}</span>
-                       <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider truncate" style={{ color: '#94a3b8' }}>{stat.sub}</span>
-                    </div>
-                    <div className={`display-font font-black text-sm sm:text-base md:text-lg leading-snug ${stat.color}`}>{stat.val}</div>
-                 </div>
-               ))}
-            </div>
+            {renderStatsCards(true)}
 
             {/* Competency Balanced Scorecard */}
             {activeCompetencies.length > 0 && (
@@ -469,16 +877,13 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
 
             {/* Detailed Score Table */}
             <div className="flex-1" style={{ backgroundColor: '#ffffff' }}>
-              <div className="flex items-center space-x-3 border-b border-slate-200 mb-2 pb-1">
-                <span className="display-font font-semibold text-[9px] uppercase text-slate-400 tracking-widest" style={{ color: '#94a3b8' }}>Detailed Scoring Matrix (1〜100問)</span>
-                <div className="flex-1 h-px bg-slate-100" style={{ backgroundColor: '#f1f5f9' }}></div>
-              </div>
+              {renderSectionTitle('Detailed Scoring Matrix (1〜100問)', true)}
               <div className="grid grid-cols-4 gap-4" style={{ backgroundColor: '#ffffff' }}>
                 {columns1.map((colItems, idx) => (
-                   <div key={idx} className="" style={{ backgroundColor: '#ffffff' }}>
+                   <div key={idx} style={{ backgroundColor: '#ffffff' }}>
                      <table className="w-full text-left table-fixed border-collapse">
                        <thead>
-                         <TableHeader pyHeader="3px" fontSizeHeader="8.5px" isCompact={true} />
+                         <TableHeader pyHeader="3px" fontSizeHeader="8.5px" isCompact={true} borderColor={palette.primaryBorder} />
                        </thead>
                        <tbody style={{ backgroundColor: '#ffffff' }}>
                          {colItems.map((d) => (
@@ -488,6 +893,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                              pyTable="1.5px" 
                              fontSizeMain="9px" 
                              fontSizeSub="8px" 
+                             accentColor={palette.accentText}
                            />
                          ))}
                        </tbody>
@@ -497,105 +903,30 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
               </div>
             </div>
 
-            {/* Report Footer */}
-            <div className="flex justify-between items-end pt-3 border-t border-slate-100 mt-4 shrink-0" style={{ backgroundColor: '#ffffff' }}>
-               <div className="text-[8px] text-slate-400 font-semibold uppercase tracking-wider" style={{ color: '#94a3b8' }}>
-                 Report issued by MarkGrade System • Accurate Grading Logs
-               </div>
-               <div className="bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-sm display-font font-bold text-[9px] uppercase tracking-wide border border-slate-200" style={{ backgroundColor: '#f1f5f9', color: '#475569' }}>
-                 1 / 2 ページ (表面)
-               </div>
-            </div>
+            {renderFooter('1 / 2 ページ (表面)')}
           </div>
         </div>
 
         {/* PAGE 2: BACK (101-200) */}
-        <div 
+        <div
           style={{
+            ...getOuterContainerStyle(true),
             pageBreakBefore: 'always',
-            height: '276mm',
-            maxHeight: '276mm',
-            overflow: 'hidden',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            backgroundColor: '#ffffff',
-            borderBottom: '8px solid #4f46e5',
-            padding: '10px'
           }}
-          className="bg-white border-b-8 border-indigo-600 Page2 page-break-before"
+          className="bg-white Page2 page-break-before"
         >
-          {/* Header - Academic Elegance */}
-          <div className="bg-[#0f172a] flex flex-col gap-3 shrink-0 rounded-t-sm" style={{ backgroundColor: '#0f172a', paddingTop: '36px', paddingBottom: '36px', paddingLeft: '20px', paddingRight: '20px' }}>
-             {/* Title row */}
-             <div className="w-full flex justify-between items-center gap-4">
-                <div className="flex-1 min-w-0">
-                   <div 
-                     className={`text-white font-black tracking-wider display-font break-words ${
-                       ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 50 ? 'text-[12px] leading-tight' : ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
-                     }`} 
-                     style={{ color: '#ffffff' }}
-                   >
-                      {sessionTitle || "ASSESSMENT REPORT"}{result.student.isMakeup ? "（追試）" : ""}
-                   </div>
-                </div>
-                <div className="text-right shrink-0">
-                   <div className={`display-font text-xs sm:text-sm font-black tracking-widest px-5 py-2.5 rounded-md border-2 shadow-sm ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
-                     {evalInfo.badgeText}
-                   </div>
-                </div>
-             </div>
-             
-             {/* Student details row */}
-             <div className="flex items-center justify-between border-t border-slate-800/80 pt-3 gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                   <div className="bg-indigo-600 text-white px-3.5 py-1.5 font-black text-sm rounded-md display-font tracking-wide shrink-0" style={{ backgroundColor: '#4f46e5', color: '#ffffff' }}>
-                      {formatClassAndNumber(result.student)}
-                   </div>
-                   <div className="flex flex-col justify-center min-w-0 leading-tight">
-                      {result.student.furigana && (
-                        <span className="text-[10px] text-slate-300 font-bold tracking-wider truncate mb-0.5" style={{ color: '#cbd5e1' }}>
-                           {result.student.furigana}
-                        </span>
-                      )}
-                      <h2 className="text-xl md:text-2xl font-black text-white mb-0 tracking-tight display-font truncate animate-fade-in" style={{ color: '#ffffff' }}>
-                         {result.student.name}
-                      </h2>
-                   </div>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                   {onToggleMakeup && (
-                     <label className="no-print flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 rounded text-white text-[10px] font-bold cursor-pointer transition-colors">
-                       <input 
-                         type="checkbox" 
-                         checked={!!result.student.isMakeup} 
-                         onChange={() => onToggleMakeup(result.student.id)} 
-                         className="accent-indigo-500 w-3.5 h-3.5 cursor-pointer"
-                       />
-                       <span>追試験 (80%)</span>
-                     </label>
-                   )}
-                   <div className="text-indigo-400 font-extrabold text-[10.5px] tracking-widest uppercase" style={{ color: '#818cf8' }}>
-                      裏面 (101問以降)
-                   </div>
-                </div>
-             </div>
-          </div>
+          {renderReportHeader('裏面 (101問以降)', true)}
 
           <div className="flex-1 flex flex-col justify-between pt-4 bg-white" style={{ backgroundColor: '#ffffff' }}>
-            
             {/* Detailed Score Table */}
             <div className="flex-1" style={{ backgroundColor: '#ffffff' }}>
-              <div className="flex items-center space-x-3 border-b border-slate-200 mb-2 pb-1">
-                <span className="display-font font-semibold text-[9px] uppercase text-slate-400 tracking-widest" style={{ color: '#94a3b8' }}>Detailed Scoring Matrix (101問〜)</span>
-                <div className="flex-1 h-px bg-slate-100" style={{ backgroundColor: '#f1f5f9' }}></div>
-              </div>
+              {renderSectionTitle('Detailed Scoring Matrix (101問〜)', true)}
               <div className="grid grid-cols-4 gap-4" style={{ backgroundColor: '#ffffff' }}>
                 {columns2.map((colItems, idx) => (
-                   <div key={idx} className="" style={{ backgroundColor: '#ffffff' }}>
+                   <div key={idx} style={{ backgroundColor: '#ffffff' }}>
                      <table className="w-full text-left table-fixed border-collapse">
                        <thead>
-                         <TableHeader pyHeader="3px" fontSizeHeader="8.5px" isCompact={true} />
+                         <TableHeader pyHeader="3px" fontSizeHeader="8.5px" isCompact={true} borderColor={palette.primaryBorder} />
                        </thead>
                        <tbody style={{ backgroundColor: '#ffffff' }}>
                          {colItems.map((d) => (
@@ -605,6 +936,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                              pyTable="1.5px" 
                              fontSizeMain="9px" 
                              fontSizeSub="8px" 
+                             accentColor={palette.accentText}
                            />
                          ))}
                        </tbody>
@@ -629,15 +961,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
               </div>
             </div>
 
-            {/* Report Footer */}
-            <div className="flex justify-between items-end pt-3 border-t border-slate-100 mt-4 shrink-0" style={{ backgroundColor: '#ffffff' }}>
-               <div className="text-[8px] text-slate-400 font-semibold uppercase tracking-wider" style={{ color: '#94a3b8' }}>
-                 Report issued by MarkGrade System • Accurate Grading Logs
-               </div>
-               <div className="bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-sm display-font font-bold text-[9px] uppercase tracking-wide border border-slate-200" style={{ backgroundColor: '#f1f5f9', color: '#475569' }}>
-                 2 / 2 ページ (裏面)
-               </div>
-            </div>
+            {renderFooter('2 / 2 ページ (裏面)')}
           </div>
         </div>
       </div>
@@ -646,22 +970,15 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
 
   return (
     <div 
-      className="bg-white text-slate-800 shadow-none p-0 border-b-8 border-indigo-600" 
+      className="bg-white text-slate-800 shadow-none" 
       style={{ 
-        width: '100%', 
-        height: '276mm',
-        maxHeight: '276mm',
-        overflow: 'hidden',
-        backgroundColor: '#ffffff',
+        ...getOuterContainerStyle(false),
+        width: '100%',
         position: 'relative',
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
         margin: '0 auto',
         fontSize: '13px', 
         lineHeight: 'normal',
         color: '#1e293b',
-        WebkitPrintColorAdjust: 'exact',
       }}
     >
       <style>{`
@@ -673,102 +990,10 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
         }
       `}</style>
 
-      {/* Header - Academic Elegance */}
-      <div className="bg-[#0f172a] flex flex-col gap-3 shrink-0 avoid-break" style={{ backgroundColor: '#0f172a', paddingTop: '36px', paddingBottom: '36px', paddingLeft: '20px', paddingRight: '20px' }}>
-         {/* Title row */}
-         <div className="w-full flex justify-between items-center gap-4">
-            <div className="flex-1 min-w-0">
-               <div 
-                 className={`text-white font-black tracking-wider display-font break-words ${
-                   ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 50 ? 'text-[12px] leading-tight' : ((sessionTitle || "ASSESSMENT REPORT") + (result.student.isMakeup ? "（追試）" : "")).length > 30 ? 'text-sm sm:text-base leading-snug' : 'text-base sm:text-lg md:text-xl'
-                 }`} 
-                 style={{ color: '#ffffff' }}
-               >
-                  {sessionTitle || "ASSESSMENT REPORT"}{result.student.isMakeup ? "（追試）" : ""}
-               </div>
-            </div>
-            <div className="text-right shrink-0">
-               <div className={`display-font text-xs sm:text-sm font-black tracking-widest px-5 py-2.5 rounded-md border-2 shadow-sm ${evalInfo.badgeBg}`} style={{ borderColor: evalInfo.badgeColorHex }}>
-                 {evalInfo.badgeText}
-               </div>
-            </div>
-         </div>
-         
-          {/* Student details row */}
-          <div className="flex items-center justify-between border-t border-slate-800/80 pt-3 gap-3">
-             <div className="flex items-center gap-3 min-w-0">
-                <div className="bg-indigo-600 text-white px-3.5 py-1.5 font-black text-sm rounded-md display-font tracking-wide shrink-0" style={{ backgroundColor: '#4f46e5', color: '#ffffff' }}>
-                   {formatClassAndNumber(result.student)}
-                </div>
-                <div className="flex flex-col justify-center min-w-0 leading-tight">
-                   {result.student.furigana && (
-                     <span className="text-[10px] text-slate-300 font-bold tracking-wider truncate mb-0.5" style={{ color: '#cbd5e1' }}>
-                        {result.student.furigana}
-                     </span>
-                   )}
-                   <h2 className="text-xl md:text-2xl font-black text-white mb-0 tracking-tight display-font truncate animate-fade-in" style={{ color: '#ffffff' }}>
-                      {result.student.name}
-                   </h2>
-                </div>
-             </div>
-             {onToggleMakeup && (
-               <label className="no-print flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg text-white text-xs font-bold cursor-pointer transition-colors shrink-0">
-                 <input 
-                   type="checkbox" 
-                   checked={!!result.student.isMakeup} 
-                   onChange={() => onToggleMakeup(result.student.id)} 
-                   className="accent-indigo-500 w-4 h-4 cursor-pointer"
-                 />
-                 <span>追試験 (80%)</span>
-               </label>
-             )}
-          </div>
-      </div>
+      {renderReportHeader(undefined, totalQs > 50)}
 
       <div className={`${pContent} flex-1 flex flex-col bg-white`} style={{ backgroundColor: '#ffffff' }}>
-        
-        {/* Statistics Cards */}
-        <div className={`grid grid-cols-4 gap-4 ${mbStats} avoid-break`} style={{ backgroundColor: '#ffffff' }}>
-           {[
-             { 
-               label: '総合得点', 
-               val: result.student.isMakeup ? (
-                 <span>
-                   <StrikeText className="text-slate-400 mr-1">{result.score}</StrikeText>
-                   <span className="text-emerald-600 font-bold">→ {Math.round(result.score * 0.8)}</span>
-                   <span className="text-slate-400 text-[10px] ml-1">/ {result.totalPoints}</span>
-                 </span>
-               ) : (
-                 `${result.score} / ${result.totalPoints}`
-               ), 
-               sub: 'SCORE', 
-               color: 'text-slate-900' 
-             },
-             { 
-               label: '正答率', 
-               val: result.student.isMakeup ? (
-                 <span>
-                   <StrikeText className="text-slate-400 mr-1">{result.accuracy.toFixed(1)}%</StrikeText>
-                   <span className="text-indigo-600 font-bold">→ {((Math.round(result.score * 0.8) / result.totalPoints) * 100).toFixed(1)}%</span>
-                 </span>
-               ) : (
-                 `${result.accuracy.toFixed(1)}%`
-               ), 
-               sub: 'ACCURACY', 
-               color: 'text-indigo-600' 
-             },
-             { label: '正解問題数', val: `${result.details.filter(d => d.isCorrect).length}`, sub: `OF ${result.details.length} ITEMS`, color: 'text-slate-900' },
-             { label: 'テスト平均正答率', val: `${(result.details.reduce((acc, d) => acc + (d.overallAccuracy || 0), 0) / result.details.length).toFixed(1)}%`, sub: 'AVERAGE', color: 'text-slate-400' }
-           ].map((stat, i) => (
-             <div key={i} className={`${cardPadding} border-l-4 border-slate-200 bg-slate-50 rounded-r shadow-xs flex flex-col justify-between`} style={{ backgroundColor: '#f8fafc' }}>
-                <div className="flex items-baseline justify-between gap-1 w-full overflow-hidden mb-1">
-                   <span className="text-[9px] font-bold text-slate-600 uppercase tracking-tight truncate shrink-0" style={{ color: '#475569' }}>{stat.label}</span>
-                   <span className="text-[7.5px] font-black text-slate-400 uppercase tracking-wider truncate" style={{ color: '#94a3b8' }}>{stat.sub}</span>
-                </div>
-                <div className={`display-font font-bold text-base leading-none ${stat.color}`}>{stat.val}</div>
-             </div>
-           ))}
-        </div>
+        {renderStatsCards(false)}
 
         {/* Competency Balanced Scorecard */}
         {activeCompetencies.length > 0 && (
@@ -811,16 +1036,13 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
 
         {/* Detailed Score Table */}
         <div className="flex-1" style={{ backgroundColor: '#ffffff' }}>
-          <div className={`flex items-center space-x-3 border-b border-slate-200 ${mbTableTitle} avoid-break`}>
-            <span className="display-font font-semibold text-[10px] uppercase text-slate-400 tracking-widest" style={{ color: '#94a3b8' }}>Detailed Scoring Matrix</span>
-            <div className="flex-1 h-px bg-slate-100" style={{ backgroundColor: '#f1f5f9' }}></div>
-          </div>
+          {renderSectionTitle('Detailed Scoring Matrix', false)}
           <div className={`grid ${gridClass} ${gapClass}`} style={{ backgroundColor: '#ffffff' }}>
             {columns.map((colItems, idx) => (
-               <div key={idx} className="" style={{ backgroundColor: '#ffffff' }}>
+               <div key={idx} style={{ backgroundColor: '#ffffff' }}>
                  <table className="w-full text-left table-fixed border-collapse">
                    <thead>
-                     <TableHeader pyHeader={pyHeader} fontSizeHeader={fontSizeHeader} isCompact={totalQs > 100} />
+                     <TableHeader pyHeader={pyHeader} fontSizeHeader={fontSizeHeader} isCompact={totalQs > 100} borderColor={palette.primaryBorder} />
                    </thead>
                    <tbody style={{ backgroundColor: '#ffffff' }}>
                      {colItems.map((d) => (
@@ -830,6 +1052,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
                          pyTable={pyTable} 
                          fontSizeMain={fontSizeMain} 
                          fontSizeSub={fontSizeSub} 
+                         accentColor={palette.accentText}
                        />
                      ))}
                    </tbody>
@@ -854,15 +1077,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({ result, sessionTitle
           </div>
         </div>
 
-        {/* Report Footer */}
-        <div className="flex justify-between items-end pt-3 border-t border-slate-100 shrink-0 avoid-break" style={{ backgroundColor: '#ffffff' }}>
-           <div className="text-[8px] text-slate-400 font-semibold uppercase tracking-wider" style={{ color: '#94a3b8' }}>
-             Report issued by MarkGrade System • Accurate Grading Logs
-           </div>
-           <div className="bg-slate-100 text-slate-600 px-3 py-1 rounded-sm display-font font-bold text-[9px] uppercase tracking-wide border border-slate-200" style={{ backgroundColor: '#f1f5f9', color: '#475569' }}>
-             OFFICIAL GRADE LOG
-           </div>
-         </div>
+        {renderFooter('OFFICIAL GRADE LOG')}
       </div>
     </div>
   );

@@ -6,8 +6,11 @@ import {
   CompetencyType,
   COMPETENCY_LABELS,
   RangeSlot,
+  ReportThemeConfig,
   normalizeAnswer,
 } from "../types";
+import { ReportThemeSelector } from "./ReportThemeSelector";
+import { DEFAULT_REPORT_THEME } from "../reportThemes";
 
 interface SetupFormProps {
   lap: 1 | 2 | 3 | 4;
@@ -21,6 +24,8 @@ interface SetupFormProps {
   onProcess: (answers: StudentAnswer[]) => void;
   sessionTitle: string;
   setSessionTitle: (t: string) => void;
+  reportTheme?: ReportThemeConfig;
+  setReportTheme?: (t: ReportThemeConfig) => void;
   resetSession?: () => void;
 }
 
@@ -39,6 +44,8 @@ export const SetupForm: React.FC<SetupFormProps> = ({
   onProcess,
   sessionTitle,
   setSessionTitle,
+  reportTheme = DEFAULT_REPORT_THEME,
+  setReportTheme,
   resetSession,
 }) => {
   const [qCount, setQCount] = useState<number | "">(questions.length || 10);
@@ -1170,6 +1177,17 @@ export const SetupForm: React.FC<SetupFormProps> = ({
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-800 font-bold focus:bg-white focus:border-indigo-500 transition-all outline-none font-sans text-sm"
                 />
               </div>
+
+              {setReportTheme && (
+                <div className="pt-4 border-t border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-slate-500 font-bold text-xs tracking-wider uppercase block">
+                      返却表の色・テーマ・デザイン設定（テスト識別用・後から変更可能）
+                    </label>
+                  </div>
+                  <ReportThemeSelector value={reportTheme} onChange={setReportTheme} compact />
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">

@@ -56,6 +56,14 @@ export interface ScoringResult {
   }[];
 }
 
+export type ReportColorId = 'navy' | 'emerald' | 'crimson' | 'ocean' | 'amber' | 'violet' | 'mono';
+export type ReportDesignId = 'classic' | 'clean' | 'ribbon' | 'academic';
+
+export interface ReportThemeConfig {
+  color: ReportColorId;
+  design: ReportDesignId;
+}
+
 export interface ArchiveData {
   id: string;
   timestamp: string;
@@ -66,6 +74,7 @@ export interface ArchiveData {
   rawAnswers: StudentAnswer[]; // 再開時の個票生成に必要
   isArchived?: boolean; // アーカイブされたかどうかのフラグ
   rangeSlots?: RangeSlot[]; // 大問設定
+  reportTheme?: ReportThemeConfig; // 返却表のカラー・デザイン設定
 }
 
 export interface RangeSlot {
