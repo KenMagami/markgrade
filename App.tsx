@@ -772,16 +772,18 @@ const App: React.FC = () => {
     const list = filterClass ? results.filter(r => r.student.class === filterClass) : results;
     const distributionMap: Record<string, { count: number; range: string; color: string; rankText: string }> = {
       'PERFECT': { count: 0, range: '100%', color: '#4f46e5', rankText: '秀 (S)' },
-      'EXCELLENT': { count: 0, range: '90-99%', color: '#10b981', rankText: '優 (A)' },
-      'VERY GOOD': { count: 0, range: '80-89%', color: '#0284c7', rankText: '良 (B)' },
-      'GOOD': { count: 0, range: '70-79%', color: '#0d9488', rankText: '良好 (C+)' },
-      'PASS': { count: 0, range: '60-69%', color: '#6366f1', rankText: '標準 (C)' },
-      'NEAR PASS': { count: 0, range: '45-59%', color: '#f59e0b', rankText: '要努力 (D)' },
+      'EXCELLENT': { count: 0, range: '90〜99%', color: '#10b981', rankText: '優 (A)' },
+      'VERY GOOD': { count: 0, range: '80〜89%', color: '#0284c7', rankText: '良 (B)' },
+      'GOOD': { count: 0, range: '70〜79%', color: '#0d9488', rankText: '良好 (C+)' },
+      'PASS': { count: 0, range: '60〜69%', color: '#6366f1', rankText: '標準 (C)' },
+      'NEAR PASS': { count: 0, range: '45〜59%', color: '#f59e0b', rankText: '要努力 (D)' },
       'KEEP TRYING': { count: 0, range: '45%未満', color: '#ef4444', rankText: '要努力 (E)' },
     };
 
     list.forEach(r => {
-      const accuracy = r.accuracy;
+      const accuracy = r.student.isMakeup
+        ? (r.totalPoints > 0 ? (Math.round(r.score * 0.8) / r.totalPoints) * 100 : 0)
+        : r.accuracy;
       let gradeKey = 'KEEP TRYING';
       if (accuracy === 100) gradeKey = 'PERFECT';
       else if (accuracy >= 90) gradeKey = 'EXCELLENT';
@@ -2039,17 +2041,25 @@ const App: React.FC = () => {
 
                      {/* Grade reach ratio distribution */}
                      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-                        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4"><i className="fa-solid fa-chart-pie mr-1.5 text-indigo-500"></i>学年到達基準グレード到達分布</h3>
+                        <div className="flex items-center justify-between mb-4">
+                          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider"><i className="fa-solid fa-chart-pie mr-1.5 text-indigo-500"></i>学年到達基準グレード到達分布</h3>
+                          <span className="text-[10px] font-semibold text-slate-400">判定基準：正答率</span>
+                        </div>
                         <div className="space-y-3.5">
                           {distributionsForUI.map(grade => (
                             <div key={grade.badgeText} className="flex items-center">
-                              <div className="w-24 shrink-0">
+                              <div className="w-28 shrink-0">
                                 <span className="text-[9px] font-black tracking-wider px-2 py-0.5 rounded border display-font uppercase shrink-0" style={{ borderColor: grade.color, color: grade.color, backgroundColor: `${grade.color}08` }}>
                                   {grade.badgeText}
                                 </span>
                               </div>
-                              <div className="w-24 shrink-0 text-left text-xs font-extrabold text-slate-400">
+                              <div className="w-20 shrink-0 text-left text-xs font-extrabold text-slate-500">
                                 {grade.rankText}
+                              </div>
+                              <div className="w-24 shrink-0 text-left">
+                                <span className="text-[11px] font-bold mono-font text-slate-600 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded">
+                                  {grade.range}
+                                </span>
                               </div>
                               <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden flex mx-4 border border-slate-200/60 p-0.5">
                                 <div className="h-full rounded-full transition-all duration-500" style={{ width: `${grade.percentage}%`, backgroundColor: grade.color }} />

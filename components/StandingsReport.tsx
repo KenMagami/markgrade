@@ -135,11 +135,11 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
   const distributions = useMemo(() => {
     const distributionMap: Record<string, { count: number; range: string; color: string; rankText: string }> = {
       'PERFECT': { count: 0, range: '100%', color: '#4f46e5', rankText: '秀 (S)' },
-      'EXCELLENT': { count: 0, range: '90-99%', color: '#10b981', rankText: '優 (A)' },
-      'VERY GOOD': { count: 0, range: '80-89%', color: '#0284c7', rankText: '良 (B)' },
-      'GOOD': { count: 0, range: '70-79%', color: '#0d9488', rankText: '良好 (C+)' },
-      'PASS': { count: 0, range: '60-69%', color: '#6366f1', rankText: '標準 (C)' },
-      'NEAR PASS': { count: 0, range: '45-59%', color: '#f59e0b', rankText: '要努力 (D)' },
+      'EXCELLENT': { count: 0, range: '90〜99%', color: '#10b981', rankText: '優 (A)' },
+      'VERY GOOD': { count: 0, range: '80〜89%', color: '#0284c7', rankText: '良 (B)' },
+      'GOOD': { count: 0, range: '70〜79%', color: '#0d9488', rankText: '良好 (C+)' },
+      'PASS': { count: 0, range: '60〜69%', color: '#6366f1', rankText: '標準 (C)' },
+      'NEAR PASS': { count: 0, range: '45〜59%', color: '#f59e0b', rankText: '要努力 (D)' },
       'KEEP TRYING': { count: 0, range: '45%未満', color: '#ef4444', rankText: '要努力 (E)' },
     };
 
@@ -410,7 +410,10 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
 
             {/* Grade breakdown full analysis */}
             <div className="flex-1 border border-slate-200 rounded-xl p-5 bg-slate-50/30 flex flex-col min-h-0">
-              <h3 className="text-xs font-black text-slate-650 uppercase tracking-widest border-b border-slate-200 pb-1.5 mb-4 shrink-0">【3】学年到達度基準グレード分布 (Grade Distribution)</h3>
+              <div className="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-4 shrink-0">
+                <h3 className="text-xs font-black text-slate-650 uppercase tracking-widest">【3】学年到達度基準グレード分布 (Grade Distribution)</h3>
+                <span className="text-[10px] font-bold text-slate-400">判定基準：正答率</span>
+              </div>
               <div className="flex-1 overflow-hidden flex flex-col justify-center space-y-3.5">
                 {distributions.map(grade => (
                   <div key={grade.badgeText} className="flex items-center">
@@ -421,9 +424,16 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
                       </span>
                     </div>
 
-                    {/* Target range description */}
-                    <div className="w-20 shrink-0 text-left text-xs font-bold text-slate-400 tracking-tight">
+                    {/* Target evaluation text */}
+                    <div className="w-20 shrink-0 text-left text-xs font-bold text-slate-500 tracking-tight">
                       {grade.rankText}
+                    </div>
+
+                    {/* Criterion percentage range */}
+                    <div className="w-24 shrink-0 text-left">
+                      <span className="text-[10px] font-bold mono-font text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded">
+                        {grade.range}
+                      </span>
                     </div>
 
                     {/* Progress Bar Column */}
