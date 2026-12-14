@@ -1,3 +1,6 @@
+import { version as PACKAGE_VERSION } from './package.json';
+
+export const APP_VERSION = `v${PACKAGE_VERSION}`;
 
 export interface Student {
   id: string;

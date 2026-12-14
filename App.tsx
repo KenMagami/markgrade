@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Student, Question, StudentAnswer, ScoringResult, ArchiveData, CompetencyType, COMPETENCY_LABELS, RangeSlot, ReportThemeConfig, normalizeAnswer, isAnswerCorrect, evaluateStudentAnswers } from './types';
+import { Student, Question, StudentAnswer, ScoringResult, ArchiveData, CompetencyType, COMPETENCY_LABELS, RangeSlot, ReportThemeConfig, normalizeAnswer, isAnswerCorrect, evaluateStudentAnswers, APP_VERSION } from './types';
 import { SetupForm } from './components/SetupForm';
 import { ResultReport } from './components/ResultReport';
 import { StandingsReport, getFormattedStudentNumber } from './components/StandingsReport';
@@ -21,8 +21,6 @@ import {
   deleteUserSession,
   User 
 } from './firebase';
-
-const APP_VERSION = "v2.0.1";
 
 // Elegant premium academic MarkGrade SVG Logo with gorgeous gradients
 const MarkGradeLogo: React.FC<{ className?: string }> = ({ className }) => (
@@ -1066,7 +1064,7 @@ const App: React.FC = () => {
     if (mode === 'standings') {
       const opt = { 
         margin: [0, 0, 0, 0], 
-        filename: `${sessionTitle || 'Grade_Analysis'}_Standings.pdf`, 
+        filename: `${sessionTitle || 'Grade_Analysis'}_Standings_${APP_VERSION}.pdf`, 
         image: { type: 'jpeg', quality: 0.98 }, 
         html2canvas: { 
           scale: 2, 
@@ -1098,7 +1096,7 @@ const App: React.FC = () => {
     if (targets.length === 0) { setIsExporting(false); return; }
     const opt = { 
       margin: [10, 10, 10, 10], 
-      filename: `${sessionTitle || 'Grade_Report'}.pdf`, 
+      filename: `${sessionTitle || 'Grade_Report'}_${APP_VERSION}.pdf`, 
       image: { type: 'jpeg', quality: 0.98 }, 
       html2canvas: { 
         scale: 2, 

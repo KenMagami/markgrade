@@ -8,6 +8,7 @@ import {
   RangeSlot,
   ReportThemeConfig,
   normalizeAnswer,
+  APP_VERSION,
 } from "../types";
 import { ReportThemeSelector } from "./ReportThemeSelector";
 import { DEFAULT_REPORT_THEME } from "../reportThemes";
@@ -440,7 +441,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "student_roster_template.csv";
+    a.download = `student_roster_template_${APP_VERSION}.csv`;
     a.click();
   };
 
@@ -546,7 +547,7 @@ export const SetupForm: React.FC<SetupFormProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "score_upload_sheet.csv";
+    a.download = `score_upload_sheet_${APP_VERSION}.csv`;
     a.click();
   };
 
