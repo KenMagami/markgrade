@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ScoringResult } from '../types';
+import { ScoringResult, StudentAnswer, normalizeAnswer } from '../types';
 import { formatClassAndNumber, getScoreEvaluation } from './ResultReport';
 
 export const getFormattedStudentNumber = (student: { id: string; number?: string }) => {
@@ -25,6 +25,7 @@ export const getFormattedStudentNumber = (student: { id: string; number?: string
 
 interface StandingsReportProps {
   results: ScoringResult[];
+  rawAnswers?: StudentAnswer[];
   sessionTitle?: string;
   filterClass?: string | null;
   sortBy?: 'score' | 'id';
@@ -34,6 +35,7 @@ interface StandingsReportProps {
 
 export const StandingsReport: React.FC<StandingsReportProps> = ({
   results,
+  rawAnswers,
   sessionTitle,
   filterClass,
   sortBy,
@@ -82,28 +84,55 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
     return [...data].sort((a, b) => a.student.id.localeCompare(b.student.id));
   }, [results, filterClass, sortBy, rankMap]);
 
-  // Statistics calculation
+  // Helper to check if a student actually attempted the test (has at least one non-empty answer)
+  const activeStudentIds = useMemo(() => {
+    if (!rawAnswers) return null;
+    const set = new Set<string>();
+    rawAnswers.forEach(ans => {
+      if (!ans || !ans.answers) return;
+      const keys = Object.keys(ans.answers);
+      if (keys.length === 0) return;
+      const hasAns = keys.some(k => {
+        const val = ans.answers[Number(k)];
+        return val !== undefined && val !== null && normalizeAnswer(val) !== "";
+      });
+      if (hasAns) set.add(ans.studentId);
+    });
+    return set;
+  }, [rawAnswers]);
+
+  // Statistics calculation (exclude unattempted 0-point students from averages, matching the app summary)
   const stats = useMemo(() => {
     if (filteredResults.length === 0) return { avg: 0, avgAccuracy: 0, max: 0, min: 0, total: 0 };
-    const scores = filteredResults.map(r => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score);
-    const accuracies = filteredResults.map(r => {
-      const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
-      return r.student.isMakeup
-        ? (r.totalPoints > 0 ? (effectiveScore / r.totalPoints) * 100 : 0)
-        : r.accuracy;
-    });
-    const sum = scores.reduce((a, b) => a + b, 0);
-    const accSum = accuracies.reduce((a, b) => a + b, 0);
+    const allScores = filteredResults.map(r => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score);
+    const activeList = activeStudentIds
+      ? filteredResults.filter(r => activeStudentIds.has(r.student.id))
+      : filteredResults;
+
+    let avg = 0;
+    let avgAccuracy = 0;
+    if (activeList.length > 0) {
+      const activeScores = activeList.map(r => r.student.isMakeup ? Math.round(r.score * 0.8) : r.score);
+      const activeAccuracies = activeList.map(r => {
+        const effectiveScore = r.student.isMakeup ? Math.round(r.score * 0.8) : r.score;
+        return r.student.isMakeup
+          ? (r.totalPoints > 0 ? (effectiveScore / r.totalPoints) * 100 : 0)
+          : r.accuracy;
+      });
+      avg = activeScores.reduce((a, b) => a + b, 0) / activeList.length;
+      avgAccuracy = activeAccuracies.reduce((a, b) => a + b, 0) / activeList.length;
+    }
+
     return {
-      avg: sum / filteredResults.length,
-      avgAccuracy: accSum / filteredResults.length,
-      max: Math.max(...scores),
-      min: Math.min(...scores),
+      avg,
+      avgAccuracy,
+      max: Math.max(...allScores),
+      min: Math.min(...allScores),
       total: filteredResults.length,
     };
-  }, [filteredResults]);
+  }, [filteredResults, activeStudentIds]);
 
-  // Class performance
+  // Class performance (exclude unattempted 0-point students from class averages and active examinee counts)
   const classPerformance = useMemo(() => {
     const classMap: Record<string, { total: number; totalAccuracy: number; count: number; max: number; min: number }> = {};
     results.forEach(r => {
@@ -115,21 +144,25 @@ export const StandingsReport: React.FC<StandingsReportProps> = ({
       if (!classMap[cls]) {
         classMap[cls] = { total: 0, totalAccuracy: 0, count: 0, max: effectiveScore, min: effectiveScore };
       }
-      classMap[cls].total += effectiveScore;
-      classMap[cls].totalAccuracy += effectiveAccuracy;
-      classMap[cls].count += 1;
       classMap[cls].max = Math.max(classMap[cls].max, effectiveScore);
       classMap[cls].min = Math.min(classMap[cls].min, effectiveScore);
+
+      const isActive = !activeStudentIds || activeStudentIds.has(r.student.id);
+      if (isActive) {
+        classMap[cls].total += effectiveScore;
+        classMap[cls].totalAccuracy += effectiveAccuracy;
+        classMap[cls].count += 1;
+      }
     });
     return Object.entries(classMap).map(([name, val]) => ({
       name,
-      avg: val.total / val.count,
-      avgAccuracy: val.totalAccuracy / val.count,
+      avg: val.count > 0 ? val.total / val.count : 0,
+      avgAccuracy: val.count > 0 ? val.totalAccuracy / val.count : 0,
       max: val.max,
       min: val.min,
       count: val.count,
     })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [results]);
+  }, [results, activeStudentIds]);
 
   // Grade distributions
   const distributions = useMemo(() => {

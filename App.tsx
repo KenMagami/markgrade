@@ -1479,7 +1479,7 @@ const App: React.FC = () => {
               </div>
            </div>
            
-           <div id="pdf-render-zone" data-standings="pdf" style={{ position: 'absolute', left: '-9999px', top: '0', width: exportMode === 'standings' ? '210mm' : '190mm', backgroundColor: '#ffffff', zIndex: -1, pointerEvents: 'none' }}>{exportMode === 'standings' && <div id="pdf-page-standings" style={{ backgroundColor: '#ffffff', width: '210mm', margin: 0, padding: 0 }}><StandingsReport results={results} sessionTitle={sessionTitle} filterClass={filterClass} sortBy={sortBy} rankMap={rankMap} classRankMap={classRankMap} /></div>}
+           <div id="pdf-render-zone" data-standings="pdf" style={{ position: 'absolute', left: '-9999px', top: '0', width: exportMode === 'standings' ? '210mm' : '190mm', backgroundColor: '#ffffff', zIndex: -1, pointerEvents: 'none' }}>{exportMode === 'standings' && <div id="pdf-page-standings" style={{ backgroundColor: '#ffffff', width: '210mm', margin: 0, padding: 0 }}><StandingsReport results={results} rawAnswers={rawAnswers} sessionTitle={sessionTitle} filterClass={filterClass} sortBy={sortBy} rankMap={rankMap} classRankMap={classRankMap} /></div>}
               {exportMode !== 'standings' && resultsForPdf.map((r) => (
                 <div key={r.student.id} id={`pdf-page-${r.student.id}`} style={{ backgroundColor: '#ffffff', width: '190mm', margin: 0, padding: 0 }}>
                   <ResultReport result={getFullDetailResult(r)} sessionTitle={sessionTitle} reportTheme={reportTheme} />
