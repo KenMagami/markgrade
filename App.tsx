@@ -97,7 +97,9 @@ const App: React.FC = () => {
   const [showExportModal, setShowExportModal] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
-  const [exportMode, setExportMode] = useState<'all' | 'single' | 'selected' | 'standings' | null>(null);
+  const [exportMode, setExportMode] = useState<'all' | 'single' | 'selected' | 'standings' | 'byClass' | null>(null);
+  const [exportTargetClass, setExportTargetClass] = useState<string | null>(null);
+  const [exportStatusText, setExportStatusText] = useState<string>("");
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showTutorial, setShowTutorial] = useState(false);
@@ -1055,10 +1057,27 @@ const App: React.FC = () => {
 
   const clearSelection = () => setSelectedIds(new Set());
 
-  const exportPDF = async (mode: 'all' | 'single' | 'selected' | 'standings') => {
+  const classGroupsForExport = useMemo(() => {
+    const map = new Map<string, ScoringResult[]>();
+    results.forEach(r => {
+      const cls = r.student.class || '未設定';
+      if (!map.has(cls)) map.set(cls, []);
+      map.get(cls)!.push(r);
+    });
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([className, items]) => ({
+        className,
+        items: [...items].sort((a, b) => a.student.id.localeCompare(b.student.id))
+      }));
+  }, [results]);
+
+  const exportPDF = async (mode: 'all' | 'single' | 'selected' | 'standings' | 'byClass', targetClassName?: string) => {
     setShowExportModal(false);
     setIsExporting(true);
     setExportMode(mode);
+    setExportTargetClass(targetClassName ?? null);
+    setExportStatusText("");
     setExportProgress(0);
 
     if (mode === 'standings') {
@@ -1088,12 +1107,110 @@ const App: React.FC = () => {
         }
         setExportProgress(100);
         await new Promise(r => setTimeout(r, 300));
-      } catch (err) { alert("PDFの生成に失敗しました。"); } finally { setIsExporting(false); setExportProgress(0); setExportMode(null); }
+      } catch (err) { alert("PDFの生成に失敗しました。"); } finally {
+        setIsExporting(false);
+        setExportProgress(0);
+        setExportMode(null);
+        setExportTargetClass(null);
+        setExportStatusText("");
+      }
+      return;
+    }
+
+    if (mode === 'byClass') {
+      const groupsToExport = targetClassName
+        ? classGroupsForExport.filter(g => g.className === targetClassName)
+        : classGroupsForExport;
+      if (groupsToExport.length === 0) {
+        setIsExporting(false);
+        setExportMode(null);
+        setExportTargetClass(null);
+        return;
+      }
+      const totalStudentCount = groupsToExport.reduce((sum, g) => sum + g.items.length, 0);
+      let processedCount = 0;
+
+      try {
+        await new Promise(r => setTimeout(r, 800));
+        const html2pdf = (window as any).html2pdf;
+
+        for (let gIdx = 0; gIdx < groupsToExport.length; gIdx++) {
+          const group = groupsToExport[gIdx];
+          const targets = group.items;
+          if (targets.length === 0) continue;
+
+          const safeClassName = group.className.replace(/[\\/:*?"<>|]/g, '_');
+          setExportStatusText(
+            `クラス「${group.className}」のPDFを生成中 (${gIdx + 1} / ${groupsToExport.length} クラス・${targets.length} 名)`
+          );
+
+          const opt = {
+            margin: [10, 10, 10, 10],
+            filename: `${sessionTitle || 'Grade_Report'}_${safeClassName}_${APP_VERSION}.pdf`,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: {
+              scale: 2,
+              useCORS: true,
+              logging: false,
+              backgroundColor: '#ffffff',
+              scrollY: 0
+            },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            pagebreak: { mode: ['css', 'legacy'] }
+          };
+
+          const firstElement = document.getElementById(`pdf-page-${targets[0].student.id}`);
+          if (!firstElement) throw new Error(`Page element not found for ${targets[0].student.id}`);
+
+          let worker = html2pdf().set(opt).from(firstElement).toPdf();
+          processedCount += 1;
+          setExportProgress(Math.floor((processedCount / totalStudentCount) * 100));
+
+          for (let i = 1; i < targets.length; i++) {
+            const studentId = targets[i].student.id;
+            const pageElement = document.getElementById(`pdf-page-${studentId}`);
+            if (pageElement) {
+              worker = worker
+                .get('pdf')
+                .then((pdf: any) => { pdf.addPage(); })
+                .from(pageElement)
+                .toContainer()
+                .toCanvas()
+                .toImg()
+                .toPdf();
+            }
+            processedCount += 1;
+            setExportProgress(Math.floor((processedCount / totalStudentCount) * 100));
+            await new Promise(r => setTimeout(r, 60));
+          }
+
+          await worker.save();
+          if (gIdx < groupsToExport.length - 1) {
+            await new Promise(r => setTimeout(r, 500));
+          }
+        }
+
+        setExportProgress(100);
+        await new Promise(r => setTimeout(r, 300));
+      } catch (err) {
+        alert("クラス別PDFの生成に失敗しました。");
+      } finally {
+        setIsExporting(false);
+        setExportProgress(0);
+        setExportMode(null);
+        setExportTargetClass(null);
+        setExportStatusText("");
+      }
       return;
     }
 
     const targets = mode === 'single' && selectedFullResult ? [selectedFullResult] : mode === 'selected' ? results.filter(r => selectedIds.has(r.student.id)).sort((a, b) => a.student.id.localeCompare(b.student.id)) : [...results].sort((a, b) => a.student.id.localeCompare(b.student.id));
-    if (targets.length === 0) { setIsExporting(false); return; }
+    if (targets.length === 0) {
+      setIsExporting(false);
+      setExportMode(null);
+      setExportTargetClass(null);
+      return;
+    }
     const opt = { 
       margin: [10, 10, 10, 10], 
       filename: `${sessionTitle || 'Grade_Report'}_${APP_VERSION}.pdf`, 
@@ -1123,7 +1240,13 @@ const App: React.FC = () => {
       await worker.save();
       setExportProgress(100);
       await new Promise(r => setTimeout(r, 300));
-    } catch (err) { alert("PDFの生成に失敗しました。"); } finally { setIsExporting(false); setExportProgress(0); setExportMode(null); }
+    } catch (err) { alert("PDFの生成に失敗しました。"); } finally {
+      setIsExporting(false);
+      setExportProgress(0);
+      setExportMode(null);
+      setExportTargetClass(null);
+      setExportStatusText("");
+    }
   };
 
   const downloadExcel = () => {
@@ -1196,8 +1319,11 @@ const App: React.FC = () => {
     if (exportMode === 'standings') return [];
     let filtered = [...results];
     if (exportMode === 'selected') filtered = filtered.filter(r => selectedIds.has(r.student.id));
+    if (exportMode === 'byClass' && exportTargetClass !== null) {
+      filtered = filtered.filter(r => (r.student.class || '未設定') === exportTargetClass);
+    }
     return filtered.sort((a, b) => a.student.id.localeCompare(b.student.id));
-  }, [isExporting, exportMode, selectedFullResult, results, selectedIds]);
+  }, [isExporting, exportMode, selectedFullResult, results, selectedIds, exportTargetClass]);
 
   const hasDraft = students.length > 0 || questions.length > 0;
 
@@ -1345,6 +1471,45 @@ const App: React.FC = () => {
                        </div>
                     </button>
 
+                    <div className="w-full bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
+                       <button
+                          onClick={() => exportPDF('byClass')}
+                          disabled={classGroupsForExport.length === 0}
+                          className={`w-full hover:bg-slate-100/80 p-4 flex items-center group transition-all text-left ${classGroupsForExport.length === 0 ? 'opacity-40 cursor-not-allowed' : ''}`}
+                       >
+                          <div className="w-10 h-10 bg-sky-50 rounded-lg flex items-center justify-center mr-4 group-hover:scale-105 transition-transform shrink-0">
+                             <i className="fa-solid fa-layer-group text-lg text-sky-600"></i>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                             <div className="flex items-center justify-between">
+                                <p className="font-bold text-sm text-slate-800">クラス毎に出力 (クラス別の結合PDF)</p>
+                                <span className="text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-md ml-2 shrink-0">
+                                   {classGroupsForExport.length} クラス
+                                </span>
+                             </div>
+                             <p className="text-[10px] text-slate-400 mt-0.5">クラスごとに個人レポートをまとめ、異なるPDFファイルとして一括出力</p>
+                          </div>
+                       </button>
+                       {classGroupsForExport.length > 0 && (
+                          <div className="px-4 pb-3 pt-2 border-t border-slate-200/70 bg-white/60">
+                             <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">指定クラスのみ個別出力</p>
+                             <div className="flex flex-wrap gap-1.5">
+                                {classGroupsForExport.map(g => (
+                                   <button
+                                      key={g.className}
+                                      onClick={() => exportPDF('byClass', g.className)}
+                                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 border border-slate-200 hover:border-sky-300 text-[11px] font-bold text-slate-700 hover:text-sky-700 transition-all flex items-center space-x-1.5 shadow-2xs"
+                                      title={`${g.className}のPDFのみ出力`}
+                                   >
+                                      <span>{g.className}</span>
+                                      <span className="text-[9px] font-semibold text-slate-400">({g.items.length}名)</span>
+                                   </button>
+                                ))}
+                             </div>
+                          </div>
+                       )}
+                    </div>
+
                     <button onClick={downloadExcel} className="w-full bg-slate-50 hover:bg-slate-100/80 p-4 rounded-xl border border-slate-200 flex items-center group transition-all text-left">
                        <div className="w-10 h-10 bg-emerald-50 rounded-lg flex items-center justify-center mr-4 group-hover:scale-105 transition-transform"><i className="fa-solid fa-file-excel text-lg text-emerald-600"></i></div>
                        <div>
@@ -1470,7 +1635,7 @@ const App: React.FC = () => {
            <div className="max-w-xl w-full flex flex-col items-center text-center">
               <div className="display-font text-7xl font-bold text-theme-gradient leading-none mb-4 animate-pulse">{exportProgress}%</div>
               <h2 className="display-font text-xl font-bold text-slate-800">成績レポートを構築しています</h2>
-               <p className="text-slate-400 text-xs mt-2">各設問の採点マッチング、全体正答率および学習観点レーダーデータをPDFとしてエンコードしています。</p>
+               <p className="text-slate-400 text-xs mt-2">{exportStatusText || '各設問の採点マッチング、全体正答率および学習観点レーダーデータをPDFとしてエンコードしています。'}</p>
               
               <div className="w-full h-2.5 bg-slate-100 rounded-full border border-slate-200 overflow-hidden mt-8 flex p-0.5">
                  <div className="h-full bg-theme-gradient rounded-full transition-all duration-300" style={{ width: `${exportProgress}%` }} />
